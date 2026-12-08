@@ -100,6 +100,7 @@ def main():
 <p class="tag"><strong>收益为模型估算，不是真实期权历史回测。</strong>真实日线可核实触发频率；缺少历史期权链、买卖价和Delta，收益排序仍待验证。</p>'''
     report+=f'<p>正式区间 <strong>2017-01-03 — 2026-12-07</strong>。原策略触发 <strong>{totals["original"]}</strong> 次；V2 触发 <strong>{totals["v2"]}</strong> 个新回撤档位。</p>'
     report+='<h2>基准模型结果</h2><section>'+table(['策略','期末权益','累计收益','年化收益','最大回撤','买入张数','费前平仓胜率','最多持仓张数','熔断日'],main_rows)+'</section>'
+    report+='<p><a href="tp_sweep/report.html">后续研究：10%—50%止盈目标的84组敏感性比较</a>。本页仍是固定20%止盈的原始对比。</p>'
     report+='<h2>对比的具体规则</h2>'+table(['项目','原策略','V2'],[
         ['入场','相对昨收下跌≥2%','从不下调的参考高点每新增回撤2%'],
         ['目标到期天数（执行顺序）','148 / 85 / 330','90 / 180 / 365'],
@@ -121,6 +122,7 @@ def main():
     lines=['QQQ 原策略与 V2 回测研究 — 2026-12-08','收益为模型估算，不是真实期权历史回测。',
            '区间2017-01-03至2026-12-07；统一初始资金$10,000。',
            '请打开 report.html，或直接查看 comparison.png；逐笔与汇总数据见 results/。','',
+           '止盈参数扩展：tp_sweep/report.html（10%—50%，84组模型情景）。','',
            '基准模型：']
     lines += [f'{r[0]}：期末权益{r[1]}，累计收益{r[2]}，年化{r[3]}，最大回撤{r[4]}。' for r in main_rows]
     lines += ['',f'真实日线触发次数：原策略{totals["original"]}次；V2 {totals["v2"]}个新档位。','',interpretation,'',

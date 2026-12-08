@@ -4,6 +4,7 @@ import math
 import pathlib
 import unittest
 from datetime import date, timedelta
+from unittest.mock import patch
 
 SOURCE = pathlib.Path(__file__).resolve().parents[1] / 'research/qqq_compare_20261208/backtest.py'
 spec = importlib.util.spec_from_file_location('qqq_research', SOURCE)
@@ -40,6 +41,55 @@ class ResearchTests(unittest.TestCase):
         self.assertTrue(longer['fills'])
         self.assertTrue(all(r['cash']>=0 for r in longer['equity']))
         self.assertLessEqual(longer['summary']['max_contracts'],15)
+
+    def test_take_profit_cap_removes_overshoot_without_changing_entry(self):
+        bars=self.fixture([100]*200+[96,104]+[104]*5)
+        start=bars[200]['date']
+        rows=bt.signals(bars,start)
+        observed=bt.simulate(bars,rows,'original',start=start,take_profit_pct=20)
+        capped=bt.simulate(bars,rows,'original',start=start,take_profit_pct=20,tp_fill_mode='target_cap')
+        observed_buys=[f for f in observed['fills'] if f['side']=='buy']
+        capped_buys=[f for f in capped['fills'] if f['side']=='buy']
+        self.assertTrue(observed_buys)
+        self.assertEqual(observed_buys,capped_buys)
+        take_profits=[r for r in capped['round_trips'] if r['reason']=='take_profit']
+        self.assertTrue(take_profits)
+        self.assertTrue(all(r['pnl_pct']<=20.01 for r in take_profits))
+        self.assertLess(capped['summary']['ending_equity'],observed['summary']['ending_equity'])
+
+    def test_take_profit_override_and_mode_validate(self):
+        bars=self.fixture([100]*205)
+        for value in (0,-1,float('nan'),float('inf')):
+            with self.assertRaises(ValueError): bt.simulate(bars,[],'v2',take_profit_pct=value)
+        with self.assertRaises(ValueError): bt.simulate(bars,[],'v2',tp_fill_mode='unknown')
+
+    def test_fast_io_matches_copying_bridge_across_targets_and_fill_modes(self):
+        bars=self.fixture([100]*200+[96,104,98,96]+[97+i*.2 for i in range(22)])
+        start=bars[200]['date']
+        rows=bt.signals(bars,start)
+        for target in (10,20,50):
+            for mode in ('observed_bid','target_cap'):
+                normal=bt.simulate(bars,rows,'original',start=start,take_profit_pct=target,tp_fill_mode=mode)
+                fast=bt.simulate(bars,rows,'original',start=start,take_profit_pct=target,tp_fill_mode=mode,fast_io=True)
+                self.assertEqual(normal,fast)
+
+    def test_halted_inventory_stops_before_post_expiry_valuation(self):
+        bars=self.fixture([100]*200+[96]*140)
+        start=bars[200]['date']
+        rows=bt.signals(bars,start)
+        real_signal=bt.cmd_signal
+        def halted_after_entry(args,entry_override=None):
+            if args.date>start:
+                bt.engine._emit(dict(halted=True,sells=[],buys=[],skips=[]),args.out)
+                return 0
+            return real_signal(args,entry_override=entry_override)
+        with patch.object(bt,'cmd_signal',new=halted_after_entry):
+            result=bt.simulate(bars,rows,'original',start=start,fast_io=True,stop_on_unsupported_path=True)
+        self.assertTrue(result['fills'])
+        first_expiry=min(bt.engine.parse_occ(f['occ'])['expiry'] for f in result['fills'] if f['side']=='buy')
+        self.assertEqual(result['summary']['unsupported_reason'],'unmodeled_expiration_with_open_inventory')
+        self.assertLessEqual(result['summary']['end'],first_expiry)
+        self.assertGreater(result['summary']['unsupported_stop_date'],first_expiry)
 
 
 if __name__=='__main__':

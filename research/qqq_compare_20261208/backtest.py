@@ -142,11 +142,19 @@ def volatility(bars, multiplier):
         for i in range(len(bars))]
 
 
-def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, start=START):
+def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, start=START,
+             take_profit_pct=None, tp_fill_mode='observed_bid', fast_io=False,
+             stop_on_unsupported_path=False):
     snapshot = HERE / 'data/strategy_original.json'
     cfg = read_json(snapshot if snapshot.exists() else ROOT / 'strategy/qqq_leap.json')
     if strategy == 'v2':
         cfg = research_config(cfg)
+    if take_profit_pct is not None:
+        if not math.isfinite(take_profit_pct) or take_profit_pct <= 0:
+            raise ValueError('finite positive take-profit percentage required')
+        cfg['exit']['take_profit_mult'] = 1+take_profit_pct/100
+    if tp_fill_mode not in ('observed_bid','target_cap'):
+        raise ValueError('unsupported take-profit fill mode')
     cfg.update(enabled=True, paper_only=True)
     obs = {r['date']: r for r in observations}
     vols = volatility(bars, iv_multiplier)
@@ -154,15 +162,22 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
     equity, fills_log, skips, roundtrips = [], [], Counter(), []
     ledger = dict(positions={}, trades=[], round_trips=[])
     events_total, accepted, max_contracts, halted_date = 0, 0, 0, None
+    unsupported_reason=unsupported_stop_date=None
     with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), contextlib.ExitStack() as stack:
         temp = pathlib.Path(folder)
-        # In-memory IO bridge keeps original engine selection/exit/apply code,
-        # avoiding thousands of scratch-file writes. Every read returns a copy.
+        # In-memory IO bridge keeps original engine selection/exit/apply code.
+        # Default reads copy. fast_io shares immutable market inputs/outputs;
+        # apply still receives a ledger copy and each saved ledger is copied.
         # A real placeholder is needed for cmd_apply's ledger-existence check.
         (temp/'ledger').write_text('{}',encoding='utf-8')
         memory={}
-        def store(path,value): memory[str(path)]=copy.deepcopy(value)
-        def load(path): return copy.deepcopy(memory[str(path)])
+        applying=False
+        def store(path,value):
+            memory[str(path)]=copy.deepcopy(value) if not fast_io or path_name(path)=='ledger' else value
+        def load(path):
+            value=memory[str(path)]
+            return copy.deepcopy(value) if not fast_io or (applying and path_name(path)=='ledger') else value
+        def path_name(path): return pathlib.Path(path).name
         def series(paths,underlying):
             return [(x['begins_at'],x['close_price']) for x in load(paths[0])['data']['results'][0]['bars']]
         stack.enter_context(patch.object(engine,'load_json',new=load))
@@ -175,6 +190,10 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
         for i,b in enumerate(bars):
             if b['date'] < start:
                 continue
+            if stop_on_unsupported_path and any(p['expiry']<b['date'] for p in ledger['positions'].values()):
+                unsupported_reason='unmodeled_expiration_with_open_inventory'
+                unsupported_stop_date=b['date']
+                break  # never value expired options using later underlying prices
             today = date.fromisoformat(b['date'])
             events = obs[b['date']]['original_events' if strategy=='original' else 'v2_events']
             chain = make_chain(b['close'], today, vols[i], ledger['positions'], spread_scale, bool(events))
@@ -199,13 +218,19 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
                 store(temp/'ledger',ledger)
             else:
                 def apply(orders_to_fill, context, side):
-                    nonlocal cash, cash_before, total_fees, ledger, accepted
+                    nonlocal cash, cash_before, total_fees, ledger, accepted, applying, unsupported_reason, unsupported_stop_date
                     fs = []
                     for index,o in enumerate(orders_to_fill):
                         price = chain[o['occ']]['ask' if side=='buy' else 'bid']
+                        if side=='sell' and o.get('reason')=='take_profit' and tp_fill_mode=='target_cap':
+                            cap=math.floor(o['entry_fill_price']*cfg['exit']['take_profit_mult']*10000+1e-9)/10000
+                            price = min(price, cap)
                         quantity = o['contracts']
                         if price <= 0:
                             skips['zero_model_quote'] += 1
+                            if stop_on_unsupported_path and side=='sell':
+                                unsupported_reason='unmodeled_zero_bid_exit'
+                                unsupported_stop_date=b['date']
                             continue
                         cost, fee = price*100*quantity, FEE*quantity
                         if side=='buy' and cost+fee > cash+1e-8:
@@ -227,8 +252,12 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
                     if fs:
                         store(temp/'fills',{'fills':fs})
                         store(temp/'context',context)
-                        cmd_apply(SimpleNamespace(ledger=str(temp/'ledger'), fills=str(temp/'fills'),
-                            context=str(temp/'context'),config=str(temp/'config'),date=b['date']))
+                        applying=True
+                        try:
+                            cmd_apply(SimpleNamespace(ledger=str(temp/'ledger'), fills=str(temp/'fills'),
+                                context=str(temp/'context'),config=str(temp/'config'),date=b['date']))
+                        finally:
+                            applying=False
                         ledger = load(temp/'ledger')
                 apply(orders['sells'], orders, 'sell')
                 for event_index in range(events):
@@ -247,6 +276,8 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
             equity.append(dict(date=b['date'],equity=nav,cash=cash,
                 contracts=sum(p['contracts'] for p in ledger['positions'].values()),
                 exposure_pct=(nav-cash)/nav*100 if nav>0 else 0))
+            if stop_on_unsupported_path and unsupported_reason:
+                break
     roundtrips = ledger['round_trips']
     peak, mdd = INITIAL, 0.0
     for row in equity:
@@ -270,6 +301,7 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
                            end_equity=rows[-1]['equity']))
         prior = rows[-1]['equity']
     summary = dict(strategy=strategy,iv_multiplier=iv_multiplier,spread_scale=spread_scale,
+        take_profit_pct=round((cfg['exit']['take_profit_mult']-1)*100,8),tp_fill_mode=tp_fill_mode,
         start=equity[0]['date'],end=equity[-1]['date'],initial=INITIAL,ending_equity=ending,
         total_return_pct=(ending/INITIAL-1)*100,cagr_pct=((ending/INITIAL)**(365.25/days)-1)*100,
         max_drawdown_pct=mdd,signal_events=events_total,bought_contracts=accepted,
@@ -277,6 +309,7 @@ def simulate(bars, observations, strategy, iv_multiplier=1.2, spread_scale=1.0, 
         closed_contract_win_pct=wins/closed_contracts*100 if closed_contracts else None,
         max_contracts=max_contracts,total_fees=total_fees,halted_date=halted_date,
         open_contracts=equity[-1]['contracts'],skips=dict(skips),
+        unsupported_reason=unsupported_reason,unsupported_stop_date=unsupported_stop_date,
         exit_counts=dict(Counter(r['reason'] for r in roundtrips)),
         realized_gross=realized,unrealized_gross=pnl-realized+total_fees)
     return dict(summary=summary,equity=equity,fills=fills_log,round_trips=roundtrips,annual=annual)

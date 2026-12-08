@@ -1,0 +1,770 @@
+{
+  "cases": 84,
+  "checks": [
+    {
+      "case": "original_tp10_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp10_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp10_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp10_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp10_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp15_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp15_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp15_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp15_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp15_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp20_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp20_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp20_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp20_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp20_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp25_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp25_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp25_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp25_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp25_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp30_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp30_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp30_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp30_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp30_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp40_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp40_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp40_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2023-11-20"
+    },
+    {
+      "case": "original_tp40_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp40_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp50_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp50_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp50_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2022-12-19"
+    },
+    {
+      "case": "original_tp50_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp50_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_base_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_iv_low_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_iv_high_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_spread_tight_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_spread_wide_observed_bid",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp10_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2022-06-21"
+    },
+    {
+      "case": "original_tp15_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2022-09-19"
+    },
+    {
+      "case": "original_tp20_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2022-10-24"
+    },
+    {
+      "case": "original_tp25_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2022-11-21"
+    },
+    {
+      "case": "original_tp30_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "unsupported_zero_quote_or_expiry_path",
+      "unsupported_reason": "unmodeled_expiration_with_open_inventory",
+      "unsupported_stop_date": "2023-02-21"
+    },
+    {
+      "case": "original_tp40_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "original_tp50_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp10_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp15_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp20_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp25_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp30_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp40_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    },
+    {
+      "case": "v2_tp50_base_target_cap",
+      "cash_positions_costs_fees_pnl_drawdown_checked": true,
+      "zero_model_quote_skips": 0,
+      "expired_inventory_days": 0,
+      "model_status": "complete_model_scenario",
+      "unsupported_reason": null,
+      "unsupported_stop_date": null
+    }
+  ],
+  "scope": "Synthetic option model scenarios only; not actual historical option performance.",
+  "sha256_utf8_lf": {
+    "research/qqq_compare_20261208/backtest.py": "66a12860b7f7817b09831ba96c8891ea4409ad5be707f075ec84c4d0c4b0e343",
+    "research/qqq_compare_20261208/tp_sweep.py": "bb22683948722170fa4d9e9d4753c24bf8544e042b7b19a22ab5a1baabcbb94c",
+    "research/qqq_compare_20261208/data/strategy_original.json": "8928a53f135c1787af494bcb488a028468021a574fd140bb75d8754106501b20",
+    "scripts/qqq_leap.py": "2cfb2bfc3bf2f8f9dabc0b20c1e81f7f5959bd963f40cfc6bb4239e98e5343cc",
+    "scripts/qqq_drawdown_v2.py": "836c5c242bc72db6b66a07c981849da75ff7bc6a4a1f93324908058806523cd7",
+    "research/qqq_compare_20261208/data/alpaca_qqq_daily.json": "284903bdd0fbc12bd8ea06c9cb6c379af632b7a9ff862fe509159c6e0d29b466"
+  }
+}

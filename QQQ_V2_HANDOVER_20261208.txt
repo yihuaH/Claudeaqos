@@ -203,3 +203,46 @@ option model prices or simulated fill feasibility.
 Report: report.html; chart: comparison.png; detailed records: results/.
 Frozen config: data/strategy_original.json. Source data and code SHA256:
 results/audit.json. Rendering requires matplotlib; backtest/audit use stdlib.
+
+TAKE-PROFIT SENSITIVITY — 2026-12-08
+User requested continuing the 20% take-profit evaluation. Added tp_sweep.py,
+tp_render.py and tp_sweep/ research records, chart and self-contained HTML.
+Targets: 10/15/20/25/30/40/50%, both original and V2, five fixed IV/spread
+scenarios (70 cases), plus 14 separate target-cap execution diagnostics.
+All 84 cases are recomputed and case-bound to normalized input/config/engine/
+research code hashes. All 10 current 20% scenarios reproduce frozen e997171
+daily equity and fills exactly. Compressed case records are deterministic gzip.
+
+77 cases cover the full study period; seven stop before an unsupported expiry
+path following inherited halts. These seven are NOT included in full-period
+parameter rankings. They retain pre-stop cash, holdings, loss and halt dates.
+No post-expiry repricing is used by this sweep. Zero-bid exit and expired
+inventory checks are explicit. This is a research safeguard, not a change to
+production halt/exit policy. The legacy simulator default is retained for
+baseline compatibility; the sweep explicitly enables the stop safeguard.
+An inherited halt prevents all orders including protective exits. It must not
+be mistaken for automatic liquidation. No production setting is changed here.
+
+The target-cap diagnostic clips only already-triggered daily take-profit sales
+to the target (rounded down to the model quote precision). It is NOT intraday
+monitoring or a strict lower bound for total account returns: future cash,
+inventory and circuit breakers can change. Full option prices remain synthetic.
+Fast IO shares read-only market data but copies apply/save ledgers; six small
+dual-path checks and the 10 full frozen-baseline comparisons verify equivalence.
+42 tests pass, including an artificial halt that must stop before post-expiry
+valuation. CI additionally audits all 84 saved cases without credentials.
+
+V2 base 20/30/50% take-profit model CAGR: 37.44/38.39/39.39%; drawdown:
+12.00/11.05/11.42%. Target-cap diagnostic CAGR: 25.21/29.61/33.71%; drawdown:
+15.89/13.42/13.28%. These are model sensitivities, not executable returns.
+Original strategy base CAGR peaks at 15% among tested targets; 20% is close.
+V2 50% is the upper grid boundary, not an established optimum. 30/50% are
+research candidates only; live take-profit remains 20%. No deployment implied.
+
+Report: research/qqq_compare_20261208/tp_sweep/report.html.
+Reproduce: python research/qqq_compare_20261208/tp_sweep.py --workers 3.
+Audit: same command with --audit-only. Rendering: tp_render.py.
+Holding-time metrics follow the merged position's first-entry clock, weighted
+by contracts; profit-taking return medians are unweighted merged-position
+medians; wins are pre-fee while account returns include assumed fees. Retrospective
+2017-2021 / 2022-2026 cuts are diagnostics, never claimed as out-of-sample tests.
