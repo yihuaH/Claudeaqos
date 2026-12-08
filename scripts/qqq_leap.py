@@ -815,7 +815,7 @@ def _apply_fills(a):
             if pos is None:
                 raise SystemExit(f"卖出无持仓的合约: {occ} (人工对账)")
             held = int(pos["contracts"])
-            if qty != held:
+            if qty > held or (not a.plan_b and qty != held):
                 # 合并后仓位可以 >1 张, 于是「卖的张数 != 持有张数」第一次变成现实风险。
                 # 原代码无条件 pop, 会让账本静默丢掉剩下那几张。
                 raise SystemExit(
@@ -823,7 +823,11 @@ def _apply_fills(a):
                     "引擎出场一律整仓卖 (signal 的 sells 用 contracts=持仓张数), "
                     "故这里不相等就是对账出了问题 —— 人工核对后再跑, "
                     "不要让账本静默丢掉剩下的张数。")
-            positions.pop(occ)
+            if qty == held:
+                positions.pop(occ)
+            else:
+                pos["contracts"] = held - qty
+                pos["entry_cost_usd"] = round(float(pos["entry_fill_price"]) * 100.0 * pos["contracts"], 2)
             ep = float(pos["entry_fill_price"])
             rts.append({
                 "occ": occ, "underlying": pos["underlying"], "structure": "single",

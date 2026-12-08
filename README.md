@@ -171,9 +171,23 @@ GitHub 已接受更新。入场意图按参考高点、回撤档位和期限去�
 存续订单时先核实。无法确认状态时停止该合约的新增操作。成交回写及 GTC 更新均以券商确认的
 状态为准。
 
+每轮在临时目录以远端账本副本运行 `scripts/qqq_plan_b_execution.py`。生成订单前用
+`--ledger <副本> claim --plan <signal.json> --snapshot <对账快照> --instrument <选中合约> --role <角色> --index <序号>`。
+角色是 `buy`、`take_profit` 或 `protective`，序号从 0 开始。快照使用同一已验证账户，包含
+`account_number`、`observed_at`、`plan_quote_at`、`session_date`、`regular_session`、以 OCC 为键的
+`positions`、含 `option_id` 和 `side` 的 `working_orders`、`cash`、`unleveraged_buying_power`、
+`reserved_buy_premium` 和 `order_fee_reserve`。现金和报价快照仅在临时目录使用。
+
+收到 `claim` 后，先以当前 GitHub 文件 SHA 更新正式账本，再使用其中的 `broker_order`。
+提交回执或随后查到的订单交给 `--ledger <副本> reconcile --key <意图键> --receipt <回执>`。
+回执包含同一券商账户的 `account_number` 和原始 `order`。仅对本轮直接收到的同一笔提交
+响应加 `--submission-response`。查询、预检和成交回写继续使用券商的原始订单及成交 ID。
+对账后的账本仍以当前文件 SHA 写回。成交落账后重新生成当前计划，再认领 +30% GTC 止盈。
+
 实盘回写使用 `qqq_leap.py apply --plan-b-live`。开仓成交使用当日信号上下文，每笔成交须带有
 可重复取得的 `fill_id`。使用券商成交唯一标识，不能每次对账重新生成 ID。GTC 成交按实际价格
-回写并记录 `reason: take_profit`。同一 OCC 多张仍沿用整仓平仓约定，发生部分卖出时暂停该合约的新操作并对账。
+回写并记录 `reason: take_profit`。同一 OCC 的卖单仍按整仓准备。部分成交时逐笔记入已卖张数，
+保留剩余持仓及未结订单，后续下单以券商确认的状态为准。
 
 `gtc_targets` 表示目标挂单。成交回写后，按实际成交价（同一 OCC 合并时按加权均价）
 乘 1.30，再向上取整到分，为对应数量维护常规交易时段的限价 GTC。每个窗口先核对券商挂单和
