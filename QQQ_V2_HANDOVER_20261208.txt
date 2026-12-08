@@ -126,3 +126,46 @@ The outbox has NO broker calls and is not used by daily.py yet. Its execution
 journal alone does not make original qqq_leap.py apply replay-safe. Uncertain
 submissions must be reconciled before any attempt to submit another order.
 Historical option return backtest still needs genuine dated quote/Greek data.
+
+DAILY SHADOW AND LEDGER CONTINUATION — 2026-12-08
+Added scripts/qqq_v2_daily.py and tests/test_qqq_v2_daily.py; modified
+scripts/daily.py, scripts/qqq_leap.py and scripts/qqq_v2_outbox.py.
+35 local tests pass, including the actual daily.py CLI. Diff check passes.
+
+daily.py --v2-shadow-input <manifest.json> --plan-only --date <date>
+  --portfolio-value <PV> --buying-power <BP> --cash <cash> --workdir <scratch>
+is a dedicated early-return shadow path; it does not run the normal trading
+phases and always emits execution_allowed=false and place_now={}.
+Manifest fields: ledger (isolated V2 ledger path), historicals (list of paths),
+quotes (path), chain (path), observation (observe() kwargs excluding db_path:
+bars, timestamp, price, source, optional session_high). Paths are resolved from
+the process working directory; absolute paths are recommended. Use a separate
+scratch directory for shadow runs, never reuse this database for live trading.
+
+Persisted unplanned signals recover after a planning crash. Tier planning,
+order intent inserts and planning checkpoints commit in one transaction.
+Outstanding buy intents reserve cash before later tiers. Unplanned signals
+from a prior date stop planning instead of becoming stale orders. Missing
+contracts/funding create explicit skips; they are not silently retried later.
+Exit planning is once per date in this shadow prototype; no intraday refresh.
+
+qqq_leap.py apply --execution-ids requires individual broker execution IDs,
+rejects conflicting repeats, serializes V2 writers with a SQLite sidecar lock,
+and writes positions/history/ID markers via fsync plus atomic file replacement.
+Legacy apply refuses ledgers already marked as V2. Use an isolated ledger;
+all writers must use the ID-aware path. Historical production ledger untouched.
+qqq_v2_daily.apply_reconciled replays the SQLite execution journal into that
+ledger with actual broker execution dates and original engine entry context.
+Cross-store recovery is replay-based: JSON ID markers prevent duplicates even
+if the process stops after JSON replacement. No separate applied flag is used.
+Inherited partial-sell rejection remains a hard stop requiring reconciliation;
+this is not yet a complete live partial-fill adapter. Reconciliation rejects
+executions exceeding intended contracts and filled status with missing fills.
+UTF-8 file IO fixes are scoped to qqq_leap.py and daily.py.
+
+Remaining production gaps: broker response normalization and session executor,
+timestamp/calendar/source/quote freshness checks, execution-time funds and risk
+rechecks, live outbox/ledger consistency gating, partial sell handling,
+intraday exit refresh, reporting/fallback and deployment. The shadow adapter
+deliberately enables calculations in an isolated simulation config and must
+never be treated as a live authorization gate. No production config activated.

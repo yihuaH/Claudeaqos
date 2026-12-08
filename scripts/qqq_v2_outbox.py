@@ -36,15 +36,19 @@ def enqueue(path, key, account, order):
     key must identify cycle/tier/tenor (or a distinct exit decision). Never key
     solely by OCC: separate tiers may intentionally buy the same contract.
     """
+    with transaction(path) as con:
+        return enqueue_in_transaction(con, key, account, order)
+
+
+def enqueue_in_transaction(con, key, account, order):
     if account != ACCOUNT or not isinstance(key, str) or not key.strip():
         raise ValueError('target account and nonempty intent key required')
     payload = canonical(order)
-    with transaction(path) as con:
-        row = con.execute('SELECT account,payload FROM v2_intents WHERE key=?', (key,)).fetchone()
-        if row and row != (account, payload):
-            raise ValueError('intent key reused with different order')
-        con.execute('INSERT OR IGNORE INTO v2_intents VALUES (?,?,?,\'prepared\',NULL)',
-                    (key, account, payload))
+    row = con.execute('SELECT account,payload FROM v2_intents WHERE key=?', (key,)).fetchone()
+    if row and row != (account, payload):
+        raise ValueError('intent key reused with different order')
+    con.execute('INSERT OR IGNORE INTO v2_intents VALUES (?,?,?,\'prepared\',NULL)',
+                (key, account, payload))
     return str(uuid.uuid5(uuid.NAMESPACE_URL, 'qqq-v2:' + account + ':' + key))
 
 
@@ -67,7 +71,7 @@ def reconcile(path, key, account, broker_id, status, executions=()):
     if status not in TERMINAL | {'open', 'partial'}:
         raise ValueError('unsupported broker status')
     with transaction(path) as con:
-        row = con.execute('SELECT status,broker_id FROM v2_intents WHERE key=?', (key,)).fetchone()
+        row = con.execute('SELECT status,broker_id,payload FROM v2_intents WHERE key=?', (key,)).fetchone()
         if not row or row[0] == 'prepared':
             raise ValueError('intent must be claimed before reconciliation')
         if row[1] and row[1] != broker_id:
@@ -88,6 +92,12 @@ def reconcile(path, key, account, broker_id, status, executions=()):
             if old and old != (key, payload):
                 raise ValueError('execution ID conflict')
             con.execute('INSERT OR IGNORE INTO v2_executions VALUES (?,?,?)', (eid, key, payload))
+        order = json.loads(row[2])
+        if 'contracts' in order:
+            filled_qty = sum(json.loads(p)['qty'] for (p,) in con.execute(
+                'SELECT payload FROM v2_executions WHERE intent_key=?', (key,)))
+            if filled_qty > order['contracts'] or (status == 'filled' and filled_qty != order['contracts']):
+                raise ValueError('executions disagree with intended contract quantity')
         con.execute('UPDATE v2_intents SET status=?,broker_id=? WHERE key=?', (status, broker_id, key))
 
 

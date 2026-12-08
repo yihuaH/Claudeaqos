@@ -20,13 +20,21 @@ import json
 import math
 import os
 import sys
+import sqlite3
+import tempfile
+from contextlib import closing
 from datetime import date as _date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from signals import load_json, save_json, parse_historicals, parse_quotes  # noqa: E402
+from signals import save_json, parse_historicals, parse_quotes  # noqa: E402
 from options_overlay import parse_occ, dte  # noqa: E402
 
 UNDERLYING_DEFAULT = "QQQ"
+
+
+def load_json(path):
+    with open(path, encoding='utf-8') as stream:
+        return json.load(stream)
 
 
 # ---------- Black-Scholes (仅用于 window 估算行权价取数区间, 不参与任何选档/定价) ----------
@@ -538,8 +546,45 @@ def cmd_signal(a, entry_override=None):
 
 # ---------- apply ----------
 def cmd_apply(a):
+    if not getattr(a, 'execution_ids', False):
+        return _cmd_apply(a)
+    # Same lock must be used by every writer of a V2 ledger. Persist the ID
+    # markers and positions in ONE atomic file replacement, never two commits.
+    with closing(sqlite3.connect(a.ledger + '.lock.sqlite', timeout=30)) as con, con:
+        con.execute('BEGIN IMMEDIATE')
+        return _cmd_apply(a)
+
+
+def _cmd_apply(a):
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     fills = load_json(a.fills)
+    strict = getattr(a, 'execution_ids', False)
+    if not strict and '_broker_executions' in led:
+        raise ValueError('V2 ledger requires --execution-ids for every writer')
+    if strict:
+        applied = led.setdefault('_broker_executions', {})
+        fresh = []
+        for f in fills['fills']:
+            eid = f.get('execution_id')
+            if not isinstance(eid, str) or not eid.strip():
+                raise ValueError('broker execution_id required in V2 apply')
+            qty, price = float(f['qty']), float(f['price'])
+            if (f.get('side') not in ('buy', 'sell') or not math.isfinite(qty)
+                    or qty <= 0 or not qty.is_integer() or not math.isfinite(price) or price <= 0):
+                raise ValueError('invalid execution side, quantity or price')
+            signature = dict(symbol=f['symbol'], side=f['side'], qty=int(qty), price=price,
+                             date=f.get('date', a.date))
+            if signature['date'] != a.date:
+                raise ValueError('execution date differs from apply date')
+            if eid in applied:
+                if applied[eid] != signature:
+                    raise ValueError('broker execution_id reused with conflicting fill')
+                continue
+            applied[eid] = signature
+            fresh.append(f)
+        fills = dict(fills, fills=fresh)
+        if not fresh:
+            return 0
     ctx = load_json(a.context) if a.context else {}
     ctx_buys = {o["occ"]: o for o in ctx.get("buys", [])}
     ctx_sells = {o["occ"]: o for o in ctx.get("sells", [])}
@@ -647,7 +692,21 @@ def cmd_apply(a):
                 "entry_delta": pos.get("entry_delta"),
             })
     led["updated"] = today
-    save_json(a.ledger, led)
+    if strict:
+        folder = os.path.dirname(os.path.abspath(a.ledger))
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix='.v2-ledger-', suffix='.json')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                json.dump(led, stream, ensure_ascii=False, indent=2, allow_nan=False)
+                stream.write('\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp, a.ledger)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    else:
+        save_json(a.ledger, led)
     print(json.dumps({"positions": len(positions), "trades": len(trades),
                       "round_trips": len(rts)}, ensure_ascii=False))
     return 0
@@ -680,6 +739,8 @@ def main():
     ap2.add_argument("--context", help="当日 signal 输出 (开仓成交必传)")
     ap2.add_argument("--config", default="strategy/qqq_leap.json")
     ap2.add_argument("--date", required=True)
+    ap2.add_argument('--execution-ids', action='store_true',
+                     help='V2: require broker execution IDs; lock and atomically deduplicate ledger writes')
 
     a = ap.parse_args()
     return {"window": cmd_window, "signal": cmd_signal, "apply": cmd_apply}[a.cmd](a)

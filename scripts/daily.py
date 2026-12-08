@@ -36,7 +36,7 @@ PY = sys.executable
 
 def load(path, default=None):
     try:
-        with open(path) as f:
+        with open(path, encoding='utf-8') as f:
             return json.load(f)
     except (OSError, ValueError):
         if default is not None:
@@ -45,7 +45,7 @@ def load(path, default=None):
 
 
 def save(path, obj):
-    with open(path, "w") as f:
+    with open(path, "w", encoding='utf-8') as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
@@ -969,9 +969,27 @@ def main():
                         "wrapup = 收盘后收尾 (纸面轨道 + 行情核对); 若当日 preclose 未成功完成, "
                         "wrapup **自动回退跑完整主跑** (fail-safe, 次日 pending); "
                         "full = 原收盘后单跑 (缺省, 未启用收盘前时的行为)")
+    p.add_argument('--v2-shadow-input', help='V2 shadow input manifest; requires --plan-only and explicit --cash')
     a = p.parse_args()
 
     os.makedirs(a.workdir, exist_ok=True)
+
+    if a.v2_shadow_input:
+        if not a.plan_only or a.cash is None:
+            p.error('--v2-shadow-input requires --plan-only and explicit --cash')
+        from types import SimpleNamespace
+        from qqq_v2_daily import plan as v2_plan
+        bundle = load(a.v2_shadow_input)
+        v2_args = SimpleNamespace(
+            config=f'{REPO}/strategy/qqq_leap.json',
+            ledger=bundle['ledger'], historicals=bundle['historicals'],
+            quotes=bundle['quotes'], chain=bundle['chain'], date=a.date,
+            portfolio_value=a.portfolio_value, buying_power=a.buying_power,
+            cash=a.cash, reserved_usd=0)
+        result = v2_plan(v2_args, f'{a.workdir}/qqq_v2_shadow.sqlite', bundle['observation'])
+        save(a.out or f'{a.workdir}/plan.json', result)
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+        return 0
 
     if a.emit_symbols:
         cfg = load(f"{REPO}/strategy/config.json")
