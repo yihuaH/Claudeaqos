@@ -1,0 +1,75 @@
+{
+  "enabled": true,
+  "paper_only": false,
+  "funding_priority": 1,
+  "underlying": "QQQ",
+  "entry": {
+    "daily_return_pct_max": -2.0,
+    "require_close_above_sma200": false,
+    "sma_period": 200
+  },
+  "contract": {
+    "structure": "single",
+    "type": "call",
+    "dte_target_calendar": 365,
+    "dte_band_calendar": [
+      330,
+      400
+    ],
+    "ladder": [
+      {
+        "target_dte_calendar": 148,
+        "dte_band_calendar": [
+          120,
+          190
+        ]
+      },
+      {
+        "target_dte_calendar": 85,
+        "dte_band_calendar": [
+          60,
+          110
+        ]
+      },
+      {
+        "target_dte_calendar": 330,
+        "dte_band_calendar": [
+          300,
+          400
+        ],
+        "max_spread_pct": 10.0
+      }
+    ],
+    "prefer_standard_monthly": true,
+    "delta_target": 0.3,
+    "delta_band": [
+      0.25,
+      0.4
+    ],
+    "max_spread_pct": 8.0,
+    "min_bid": 0.05
+  },
+  "exit": {
+    "take_profit_mult": 1.2,
+    "take_profit_basis": "bid_ge_entry_ask_times_mult",
+    "max_holding_trading_days": 20,
+    "holding_clock_resets": false,
+    "price_stop_pct": null,
+    "force_exit_dte_lte": 30,
+    "roll": false,
+    "evaluate_at": "preclose_window_once_per_trading_day"
+  },
+  "sizing": {
+    "position_pct_of_portfolio": 20,
+    "max_single_position_pct_of_portfolio": null,
+    "max_premium_per_contract_usd": null,
+    "max_concurrent_positions": null
+  },
+  "circuit_breaker": {
+    "halt_on_cumulative_realized_loss_pct_of_portfolio": 50
+  },
+  "guards": {
+    "respect_min_buying_power_and_cash": true,
+    "never_use_borrowed_money": true
+  }
+}

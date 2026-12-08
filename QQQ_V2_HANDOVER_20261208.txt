@@ -169,3 +169,37 @@ rechecks, live outbox/ledger consistency gating, partial sell handling,
 intraday exit refresh, reporting/fallback and deployment. The shadow adapter
 deliberately enables calculations in an isolated simulation config and must
 never be treated as a live authorization gate. No production config activated.
+
+TWO-STRATEGY RESEARCH BACKTEST — 2026-12-08
+User selected model return estimates plus observed daily-bar signal comparison,
+and requested cloud storage. Study and reproducibility inputs/results are in
+research/qqq_compare_20261208 on the existing development branch / PR #24.
+Observed source: connected Alpaca SIP daily OHLCV and market calendar,
+2016-01-04 through 2026-12-07, 2748 unique sessions, no missing calendar days.
+2016 is warmup; comparison begins 2017-01-03, $10,000 each, no deposits/borrowing.
+Both current strategy configurations are replayed with original deterministic
+selection, exit, weighted-cost merge, holding clock and circuit breaker code.
+10 runs cover both strategies under five IV/spread scenarios.
+
+ALL OPTION CONTRACT UNIVERSES, GREEKS, QUOTES AND FILLS ARE SYNTHETIC.
+No genuine historical option-return backtest has been completed. Local REST
+history probes returned HTTP 401; connected tools returned underlying bars,
+but have no historical option quote/chain endpoint. Black-Scholes estimates
+with trailing-only volatility, constant assumed rates/dividends and hypothetical
+monthly strikes/expiries cannot establish real executable returns.
+Same-close simulated fills may be optimistic; daily observations miss intraday
+crossings. Annual 2026 results are partial. DTE bands and new-high resets remain
+development assumptions. No production configuration or scheduled runner changed.
+
+Base model: original ending equity $124,444.21, CAGR 28.92%, max drawdown 41.51%;
+V2 $234,801.92, CAGR 37.44%, max drawdown 12.00%. These are MODEL SCENARIOS,
+not observed historical option performance or proof of real-world superiority.
+Observed daily signal events: original 171; V2 165 tiers over 2496 sessions.
+Independent arithmetic audit checks all 10 runs' fills, weighted basis, cash,
+positions, P&L, fees, annual compounding and drawdowns; no borrowing observed.
+38 unittest checks pass, including model price/delta consistency, no backfill,
+and prefix invariance (no future calibration). These checks do not validate
+option model prices or simulated fill feasibility.
+Report: report.html; chart: comparison.png; detailed records: results/.
+Frozen config: data/strategy_original.json. Source data and code SHA256:
+results/audit.json. Rendering requires matplotlib; backtest/audit use stdlib.
