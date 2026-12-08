@@ -11,7 +11,7 @@ from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from qqq_plan_b_execution import claim, reconcile
+from qqq_plan_b_execution import broker_snapshot, claim, reconcile
 
 
 ACCOUNT = "test-agentic-account"
@@ -42,6 +42,16 @@ class PlanBExecutionTests(unittest.TestCase):
 
     def claim(self, role="buy"):
         return claim(self.ledger, self.plan, self.snapshot, self.instrument, role, 0, ACCOUNT, NOW)
+
+    def raw_snapshot(self):
+        return {"account_number": ACCOUNT, "clock": {"timestamp": NOW.isoformat(), "is_open": True,
+                "next_close": (NOW + timedelta(hours=1)).isoformat()},
+                "quote": {"data": {"results": [{"symbol": "QQQ", "quote": {"has_traded": True,
+                           "state": "active", "last_trade_price": "649.12", "venue_last_trade_time": NOW.isoformat()}}]}},
+                "portfolio": {"data": {"currency": "USD", "cash": "2000", "buying_power": {
+                              "display_currency": "USD", "unleveraged_buying_power": "1000", "buying_power": "5000"}}},
+                "positions": [{"data": {"positions": []}}], "orders": [{"data": {"orders": []}}],
+                "instruments": {"data": {"instruments": []}}}
 
     def receipt(self, payload, *, state="filled", qty=1, price="10.01"):
         leg = dict(payload["legs"][0], option_type="call", ratio_quantity="1", executions=[])
@@ -92,6 +102,43 @@ class PlanBExecutionTests(unittest.TestCase):
         self.snapshot["observed_at"] = NOW.isoformat()
         self.instrument["strike_price"] = "705"
         with self.assertRaisesRegex(ValueError, "does not match"):
+            self.claim()
+
+    def test_snapshot_parses_all_working_debits_and_qqq_holdings(self):
+        raw = self.raw_snapshot()
+        raw["instruments"]["data"]["instruments"] = [self.instrument]
+        raw["positions"][0]["data"]["positions"] = [{"chain_symbol": "QQQ", "option_id": OPTION,
+                                                     "expiration_date": "2027-03-19", "trade_value_multiplier": "100",
+                                                     "type": "long", "quantity": "1"}]
+        working = {"id": ORDER, "state": "confirmed", "direction": "debit", "pending_quantity": "2",
+                   "type": "limit", "price": "3", "trade_value_multiplier": "100", "chain_symbol": "SPY"}
+        raw["orders"] = [{"data": {"orders": [working], "next": "page-2"}},
+                         {"data": {"orders": [{"id": FILL, "state": "filled"}]}}]
+        snap = broker_snapshot(raw, ACCOUNT, NOW)
+        self.assertEqual(snap["positions"], {OCC: 1})
+        self.assertEqual(snap["reserved_buy_premium"], "602")
+        self.assertEqual(snap["unleveraged_buying_power"], "1000")
+        self.assertEqual(snap["plan_quote_at"], NOW.isoformat())
+        self.assertEqual(snap["qqq_spot"], "649.12")
+
+    def test_snapshot_rejects_page_gaps_and_closed_market(self):
+        raw = self.raw_snapshot()
+        raw["orders"][0]["data"]["next"] = "page-2"
+        with self.assertRaisesRegex(ValueError, "incomplete broker orders pagination"):
+            broker_snapshot(raw, ACCOUNT, NOW)
+        raw["orders"][0]["data"].pop("next")
+        raw["clock"]["is_open"] = False
+        with self.assertRaisesRegex(ValueError, "outside the current regular session"):
+            broker_snapshot(raw, ACCOUNT, NOW)
+
+    def test_claim_rejects_different_quote_or_incomplete_holdings(self):
+        self.snapshot = broker_snapshot(self.raw_snapshot(), ACCOUNT, NOW)
+        self.plan["spot"] = 649.10
+        with self.assertRaisesRegex(ValueError, "different QQQ quotes"):
+            self.claim()
+        self.plan["spot"] = 649.12
+        self.snapshot["positions"]["QQQ270319C00710000"] = 1
+        with self.assertRaisesRegex(ValueError, "holdings and ledger disagree"):
             self.claim()
 
     def test_queued_is_not_a_fill_and_confirmed_fill_creates_gtc(self):
