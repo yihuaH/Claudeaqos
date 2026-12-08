@@ -1,6 +1,7 @@
 {
   "enabled": true,
   "paper_only": false,
+  "plan_b_live": true,
   "_enabled_note": "用户 2026-10-19「20% 加入实盘」+「优先级最高」。⚠️ 本文件只是参数契约; 引擎 scripts/qqq_leap.py 与 daily.py 接线另见 journal/2026-10-19-design-qqq-leap.md 的实现进度 —— **未接线前本文件不被任何代码读取, 不会产生订单**。",
   "funding_priority": 1,
   "_funding_priority_note": "**1 = 最高, 高于实盘周call (期权) 与 RSI-2 正股。** 用户 2026-10-19「优先级最高」明确指定, 覆盖 CLAUDE.md 原「跨轨道资金优先级 = 期权优先」里 LEAP 与周call 的相对次序。⚠️ **后果**: 同日本轨道有信号时, 先按本轨道单的权利金留足资金, 周call 与 RSI-2 股票买单的 cap = 实时 min(buying_power, cash) − 本轨道占用, 超 cap **整单跳过不缩量**。因单张约占净值 29% 且无单笔规模闸, 本轨道一次出单即可让当日其余两条轨道全部零成交。用户已被告知并指定如此 (红线3)。",
