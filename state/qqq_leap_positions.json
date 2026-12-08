@@ -512,6 +512,7 @@
     }
   ],
   "skip_log": [],
+  "plan_b_order_intents": {},
   "plan_b_observation": {
     "date": "2026-12-08",
     "reset_high": 695.57,
