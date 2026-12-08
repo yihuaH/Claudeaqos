@@ -231,7 +231,9 @@ def cmd_window(a):
 
 def _emit(obj, path):
     if path:
-        save_json(path, obj)
+        with open(path, 'w', encoding='utf-8') as stream:
+            json.dump(obj, stream, indent=2, ensure_ascii=False)
+            stream.write('\n')
 
 
 # ---------- signal ----------
@@ -309,7 +311,7 @@ def _pick(chain, cfg, spot, today, rung=None):
             "per_contract_usd": round(float(q["ask"]) * 100.0, 2)}, None, diag
 
 
-def cmd_signal(a):
+def cmd_signal(a, entry_override=None):
     cfg = load_json(a.config)
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     chain_raw = load_json(a.chain) if a.chain else {}
@@ -399,7 +401,8 @@ def cmd_signal(a):
                                          f"已持 {held}/{ts_limit} 交易日"})
 
     # ---------------- 入场 ----------------
-    sig_ok, why = _entry_signal(cfg, d)
+    # Internal offline research adapter only; CLI callers retain the original rule.
+    sig_ok, why = _entry_signal(cfg, d) if entry_override is None else entry_override
     out["entry_signal"] = sig_ok
     if not sig_ok:
         out["skips"].append({"stage": "entry", "reason": "no_entry_signal", "detail": why})

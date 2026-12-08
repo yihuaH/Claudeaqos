@@ -1,0 +1,103 @@
+Claudeaqos QQQ V2 takeover audit — 2026-12-08 (Asia/Shanghai)
+
+BASELINE AND BACKUP
+Main inspected: 9948ff8db2b630c88726f75fba8eea7b931987b8; fresh clone clean.
+Local branch: codex/qqq-v2-offline.
+Backup: C:\work\Claudeaqos-Main-20261208.bundle (full Main history).
+Read CLAUDE.md, strategy/qqq_leap.json, scripts/qqq_leap.py,
+scripts/daily.py, strategy/playbook.md, state/qqq_leap_positions.json,
+2026-12-02 preclose/wrapup journals and referenced ChatGPT conversation.
+No prior V2 implementation/test artifact was found in this repository,
+synced sources (empty), Desktop/Downloads filename search or returned conversation attachments.
+Only the screenshot was available as a conversation attachment; its claimed
+completion status is not source-code or test evidence. This is a NEW implementation.
+
+CONFIRMED ORIGINAL RULES
+Daily decline <= -2%; SMA200 filter off, though original entry code still
+requires enough history to calculate SMA200. Old DTE targets: 148/85/330.
+Old delta band .25-.40, target .30. Normal spread cap 8%, annual rung 10%.
+Take-profit actual weighted average entry x1.20, 20 trading-day time stop,
+clock does not reset on adds, DTE <=30 protection, no rolling.
+Funding min(buying_power,cash), whole independent orders skipped if unfunded.
+Realized loss >=50% portfolio circuit breaker; amount/concurrency caps null.
+Original same-OCC lots merge and original apply is NOT fill-idempotent:
+replaying identical fills appends trades and can double counted inventory.
+daily.py plans orders; session tools execute them. GitHub alone is not an executor.
+Recent preclose journal reports max(empty sequence) in retired weekly-option
+phase; code confirms max() can be empty when only legacy positions remain.
+This unrelated production issue is not changed by this PR.
+
+BEFORE/AFTER FILE LIST
+Before: no V2 source or tests verified. Historical ledger: 31 trades,
+15 round trips, zero open positions. Historical journals preserved.
+Modified scripts/qqq_leap.py: optional internal entry decision parameter
+(CLI unchanged); UTF-8 signal output fixes Windows encoding failure.
+Added scripts/qqq_drawdown_v2.py: ratcheting reference high, initial tier
+baseline without backfill, 2% increments, SQLite transactional event dedupe.
+Added scripts/qqq_v2_shadow.py: offline adapter to original deterministic
+selection/exits/funding/circuit breaker; no daily.py order buckets or broker API.
+Added tests/test_qqq_drawdown_v2.py: synthetic mechanical and integration tests.
+Added .github/workflows/qqq-v2-offline.yml: tests only; no credentials or trading.
+Added this audit. No config, state ledger, historical journal, authorization,
+autoMode, account limit or scheduled production routine changed.
+
+VALIDATION
+python -m unittest discover -s tests -v: 16 tests pass locally, Python 3.12.
+Covers initialization, boundaries, gaps, rebounds, high-water persistence,
+new-high cycles, restart, duplicate/conflicting observations, concurrent writers,
+invalid data, isolated config, delta selection and original engine integration.
+Integration covers three tenors, insufficient cash (no borrowing), no-event
+entry suppression, take profit, 20-day time stop, DTE protection, circuit breaker,
+and unchanged input ledger. Synthetic fixtures are NOT market backtests.
+git diff --check: pass. No real order/review/cancel tool invoked.
+
+SEPARATE CHECK: HISTORICAL OPTION RETURN BACKTEST — BLOCKED
+No historical option quote/Greek dataset present in inspected repository.
+Connected Alpaca tools expose option chains/latest snapshots but not historical
+option quotes. Robinhood tools expose current options quotes, not option history.
+Official documentation: https://docs.alpaca.markets/us/docs/historical-option-data
+Historical coverage begins February 2024; indicative prices are derived and are
+not actual OPRA quotes; OPRA requires subscription. Subscription entitlement and
+historical contract universe/Greeks completeness have NOT been verified.
+Need actual dated chains/deltas and bid/ask through all exits, calendar, fees,
+quote age, delisted contracts and execution assumptions before reporting returns.
+Historical observed quotes still simulate execution and are not actual fills.
+No model-valued return or new historical signal-frequency statistic is reported.
+
+SEPARATE CHECK: BROKER PERMISSIONS — READ-ONLY VERIFIED
+Target account ending 5265 currently active, limited margin, options level 3,
+accessible to this agent; current nickname MCP differs from old Agentic text.
+Read-only portfolio: value/cash/buying power/unleveraged buying power $10,755.26.
+Read-only options positions empty; matches repository open positions.
+Open orders, stock positions, and full historical executions not reconciled here.
+No account settings or authorization changed. Other accounts not accessed beyond
+account-list discovery.
+
+SEPARATE CHECK: UNATTENDED EXECUTION — BLOCKED / UNVERIFIED
+Code: offline computations pass; no unattended runner or execution outbox exists.
+Platform: connected tools do not prove background-session invocation/approval
+behavior, available credentials, waking schedule, or order-placement permission.
+Broker: read permissions/option level confirmed, actual order acceptance untested.
+No order was submitted to test those layers. Old Claude success cannot prove Codex.
+
+INTEGRATION AND DEPLOYMENT STATUS
+Offline original-engine adapter implemented and tested. Production daily.py
+integration, account-isolated executor, persistent fill/order reconciliation,
+crash-safe per-tier retry/reservation, reports and blocked-platform fallback remain.
+SQLite events are SIGNAL consumption records, not execution/fill idempotency.
+A failed downstream simulation does not automatically replay consumed events.
+Three-tenor candidate generation must reserve earlier tiers' costs before later
+tiers and refresh funds before any eventual execution. No executor supplied.
+Production deployment is deliberately NOT complete. Branch + draft PR only.
+
+OPEN SEMANTICS / DATA RISKS
+90/180/365 DTE bands [60,120]/[150,210]/[330,400] are provisional, not optimized.
+Current implementation starts a new 2% cycle at a genuine new high; this is an
+explicit implementation assumption for review. Rebounds below high never rearm.
+Input must contain 20 completed regular-session trading bars with positive volume,
+real high prices, no interpolation, and a timezone-aware observation. Caller must
+independently validate exchange-calendar continuity, freshness, timestamp session,
+source provenance and adjusted/unadjusted consistency; code cannot prove truth
+of a supplied source label. Tests use synthetic dates, not an exchange calendar.
+Do not seed live state from cached conversation market values without fresh data.
+No production readiness or profitable strategy claim is made.
