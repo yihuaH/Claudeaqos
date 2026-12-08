@@ -1,7 +1,8 @@
 """Translate broker option-order records into V2's execution journal."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_CEILING
 
+from options_overlay import parse_occ
 from qqq_v2_outbox import ACCOUNT, reconcile
 
 STATES = {
@@ -10,6 +11,36 @@ STATES = {
     'rejected': 'rejected', 'cancelled': 'cancelled',
 }
 DIRECTIONS = {'buy_to_open': ('buy', 'open'), 'sell_to_close': ('sell', 'close')}
+
+
+def take_profit_intent(occ, position, min_ticks, *, broker_contracts, active_sell_orders):
+    """Price a GTC exit from reconciled inventory and instrument tick rules.
+
+    The caller supplies fresh, account-scoped inventory and all working sell
+    orders for this contract. An existing sell requires reconciliation before
+    another order can be prepared.
+    """
+    contract = parse_occ(occ)
+    if not contract or contract['underlying'] != 'QQQ' or contract['type'] != 'C':
+        raise ValueError('expected a QQQ call')
+    contracts = quantity(position['contracts'])
+    if not contracts or quantity(broker_contracts) != contracts:
+        raise ValueError('broker holdings and V2 ledger quantity differ')
+    if active_sell_orders:
+        raise ValueError('reconcile existing sell before preparing another exit')
+    raw_limit = Decimal(str(position['entry_fill_price'])) * Decimal('1.30')
+    cutoff = Decimal(str(min_ticks['cutoff_price']))
+    below = Decimal(str(min_ticks['below_tick']))
+    above = Decimal(str(min_ticks['above_tick']))
+    if not all(value.is_finite() and value > 0 for value in (raw_limit, cutoff, below, above)):
+        raise ValueError('invalid cost or price increments')
+    tick = below if raw_limit < cutoff else above
+    limit = (raw_limit / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+    if raw_limit < cutoff <= limit:
+        limit = (cutoff / above).to_integral_value(rounding=ROUND_CEILING) * above
+    return dict(occ=occ, action='sell_to_close', reason='take_profit', contracts=contracts,
+                limit_price=format(limit, 'f'), order_type='limit',
+                time_in_force='gtc', market_hours='regular_hours')
 
 
 def quantity(value):

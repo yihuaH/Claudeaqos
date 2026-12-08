@@ -64,6 +64,22 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(len(plan(self.args, self.db, self.cross())['plans']), 3)
         self.assertEqual(len(pending(self.db)), 3)
 
+    def test_intraday_take_profit_is_rechecked_without_duplicate_exit(self):
+        occ = self.occs[0]
+        self.write('ledger', {'positions': {occ: dict(
+            contracts=1, entry_date='2026-12-07', entry_fill_price=5)}})
+        self.write('chain', {occ: dict(bid=6.49, ask=6.55, delta=.3)})
+        plan(self.args, self.db, self.observation)
+        self.assertFalse(pending(self.db))
+
+        self.write('chain', {occ: dict(bid=6.50, ask=6.55, delta=.3)})
+        next_observation = dict(self.observation, timestamp='2026-12-08T11:00:00-05:00')
+        result = plan(self.args, self.db, next_observation)
+        self.assertEqual(result['plans'][0]['intents'][0]['order']['reason'], 'take_profit')
+        self.assertEqual(plan(self.args, self.db, next_observation), result)
+        plan(self.args, self.db, dict(self.observation, timestamp='2026-12-08T12:00:00-05:00'))
+        self.assertEqual(len(pending(self.db)), 1)
+
     def test_unplanned_stale_event_rejected(self):
         plan(self.args, self.db, self.observation)
         with patch('qqq_v2_daily.evaluate', side_effect=RuntimeError('interrupted')):

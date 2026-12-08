@@ -1,14 +1,28 @@
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from qqq_v2_broker import record_order
+from qqq_v2_broker import record_order, take_profit_intent
 from qqq_v2_outbox import ACCOUNT, claim, enqueue, pending
 
 
 class BrokerReceiptTest(unittest.TestCase):
+    def test_gtc_target_rounds_up_and_requires_unencumbered_inventory(self):
+        position = dict(contracts=2, entry_fill_price='2.301')
+        ticks = dict(cutoff_price='3', below_tick='0.01', above_tick='0.05')
+        occ = 'QQQ270319C00675000'
+        order = take_profit_intent(occ, position, ticks, broker_contracts=2, active_sell_orders=[])
+        self.assertEqual(Decimal(order['limit_price']), Decimal('3.00'))
+        self.assertEqual(order['time_in_force'], 'gtc')
+        self.assertEqual(order['contracts'], 2)
+        with self.assertRaisesRegex(ValueError, 'holdings'):
+            take_profit_intent(occ, position, ticks, broker_contracts=1, active_sell_orders=[])
+        with self.assertRaisesRegex(ValueError, 'existing sell'):
+            take_profit_intent(occ, position, ticks, broker_contracts=2, active_sell_orders=[order])
+
     def test_requires_matching_reference_and_complete_fills(self):
         with tempfile.TemporaryDirectory() as folder:
             db = str(Path(folder) / 'execution.sqlite')

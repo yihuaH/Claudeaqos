@@ -7,7 +7,7 @@ import tempfile
 import contextlib
 import io
 from types import SimpleNamespace
-from datetime import datetime
+from datetime import datetime, timezone
 
 from qqq_drawdown_v2 import observe
 from qqq_v2_outbox import ACCOUNT, canonical, enqueue_in_transaction, transaction
@@ -15,25 +15,37 @@ from qqq_v2_shadow import evaluate, v2_config
 
 
 def plan(args, db_path, observation):
-    if datetime.fromisoformat(observation['timestamp']).date().isoformat() != args.date:
+    timestamp = datetime.fromisoformat(observation['timestamp'])
+    if timestamp.date().isoformat() != args.date:
         raise ValueError('observation date must match planning date')
     observe(db_path, **observation)
     # An observation can commit before planning fails. Read unplanned persisted
     # events, not just new_events, so retrying identical input cannot lose a tier.
     with transaction(db_path) as con:
         con.execute('CREATE TABLE IF NOT EXISTS v2_plans (key TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        (state_payload,) = con.execute('SELECT payload FROM state WHERE id=1').fetchone()
+        if datetime.fromisoformat(json.loads(state_payload)['timestamp']) != timestamp:
+            raise ValueError('a newer observation superseded this planning run')
         reserved = 0.0
-        for (payload,) in con.execute("SELECT payload FROM v2_intents WHERE status NOT IN ('filled','cancelled','rejected')"):
+        blocked_exits = set()
+        for intent_key, payload, status in con.execute('SELECT key,payload,status FROM v2_intents'):
             order = json.loads(payload)
-            if order.get('action') == 'buy_to_open':
+            unresolved = status not in ('filled', 'cancelled', 'rejected')
+            if order.get('action') == 'buy_to_open' and unresolved:
                 reserved += float(order['total_cost_usd'])
+            if order.get('action') == 'sell_to_close' and (
+                unresolved or intent_key.startswith(f'exit/{args.date}/')
+            ):
+                blocked_exits.add(order['occ'])
         external_reserved = float(args.reserved_usd or 0)
         if not math.isfinite(external_reserved) or external_reserved < 0:
             raise ValueError('negative external reservation')
         results = []
         events = [json.loads(row[0]) for row in con.execute('SELECT payload FROM events ORDER BY cycle,tier')]
-        # Exits are evaluated once per daily input date, independently of entries.
-        tasks = [('exit/' + args.date, None)] + [
+        # Each observation gets a fresh exit evaluation. Intent identity stays
+        # independent of the quote timestamp so a still-open exit cannot repeat.
+        exit_snapshot = 'exit_snapshot/' + timestamp.astimezone(timezone.utc).isoformat()
+        tasks = [(exit_snapshot, None)] + [
             (f"entry/{e['cycle']}/{e['tier']}", e) for e in events]
         for key, event in tasks:
             previous = con.execute('SELECT payload FROM v2_plans WHERE key=?', (key,)).fetchone()
@@ -47,13 +59,22 @@ def plan(args, db_path, observation):
             result = evaluate(local, event)['candidates']
             orders = result.get('buys', []) if event else result.get('sells', [])
             intents = []
+            skips = list(result.get('skips', []))
             for order in orders:
-                order_key = key + '/' + (order.get('rung') if event else order['occ'])
+                if event:
+                    order_key = f"{key}/{order['rung']}"
+                else:
+                    occ = order['occ']
+                    if occ in blocked_exits:
+                        skips.append(dict(occ=occ, reason='existing_exit_intent'))
+                        continue
+                    order_key = f'exit/{args.date}/{occ}'
+                    blocked_exits.add(occ)
                 ref = enqueue_in_transaction(con, order_key, ACCOUNT, order)
                 intents.append(dict(key=order_key, ref_id=ref, order=order))
                 if event:
                     reserved += float(order['total_cost_usd'])
-            summary = dict(key=key, intents=intents, skips=result.get('skips', []),
+            summary = dict(key=key, intents=intents, skips=skips,
                            warnings=result.get('warnings', []), halted=result.get('halted', False))
             con.execute('INSERT INTO v2_plans VALUES (?,?)', (key, canonical(summary)))
             results.append(summary)
