@@ -176,7 +176,12 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 
 ### 会改变当日操作的告警 (必读)
 
-- 🔔 **QQQ LEAP 在手仓常驻券商 GTC 止盈单 (2026-11-05 用户「想要监控价格 触发止盈就卖」)**:
+- **QQQ V2 方案 B**：`strategy/qqq_leap.json` 中 `plan_b_live: true` 时，QQQ 以 `Main` 上的
+  方案 B 账本和 `qqq_leap.py` 输出为准。GTC 止盈按实际加权成交价 × 1.30，成交回写用
+  `apply --plan-b-live` 和稳定的券商成交 ID。当前执行任务按 README 的远端账本更新和去重流程
+  先保存意图再提交。其他任务只核对 QQQ 仓位和订单并报告，避免多处提交。
+
+- 🔔 **旧版 QQQ LEAP 常驻 GTC 规则（`plan_b_live` 关闭时适用）**:
   会话一天只醒 3 次、盲区 4h35m, 且 `evaluate_at` 本来就是「收盘前窗口一次不是盘中触价」,
   故止盈改由券商撮合连续监控。形态 `sell`+`close`+qty 1+`limit`+`gtc`+`regular_hours`。
   - ✅ **现行限价档 = 成交价 × 1.20 向上取整到 0.01, 与引擎线一致 (单一止盈线)**。
