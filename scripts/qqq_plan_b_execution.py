@@ -152,8 +152,20 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
         context = {"plan_b": plan["plan_b"], "simulation_only": False, "sells": [sell_context]}
         side, effect, reason = "sell", "close", order.get("reason", "take_profit")
 
-    if any(i["occ"] == occ and i["status"] not in TERMINAL for i in intents.values()):
-        raise ValueError("there is an unresolved or active intent for this contract")
+    booked_gtc_ids = set()
+    for intent in intents.values():
+        if intent["occ"] != occ or intent["status"] in TERMINAL:
+            continue
+        broker_order_id = intent.get("broker_order_id")
+        booked_gtc = (intent["payload"]["time_in_force"] == "gtc" and intent["reason"] == "take_profit"
+                      and intent["status"] in WORKING - {"pending_cancelled"}
+                      and broker_order_id and any(o["side"] == "sell" and o.get("id") == broker_order_id
+                                                  for o in working))
+        if role != "buy" or not booked_gtc:
+            raise ValueError("there is an unresolved or active intent for this contract")
+        booked_gtc_ids.add(broker_order_id)
+    if role == "buy" and any(o["side"] == "sell" and o.get("id") not in booked_gtc_ids for o in working):
+        raise ValueError("an untracked working sell requires reconciliation")
     ref_id = str(uuid5(NAMESPACE_URL, "claudeaqos-plan-b:" + key))
     payload = {"ref_id": ref_id, "legs": [{"option_id": option_id, "position_effect": effect, "side": side}],
                "quantity": str(qty), "type": "limit", "price": format(price, "f"),
@@ -184,7 +196,8 @@ def reconcile(ledger, key, receipt, *, submission_response=False):
             or quantity(receipt["quantity"]) != quantity(expected["quantity"])
             or number(receipt["price"]) != number(expected["price"])
             or receipt["time_in_force"] != expected["time_in_force"]
-            or receipt["market_hours"] != "regular_hours" or receipt["type"] != "limit"):
+            or receipt["market_hours"] != "regular_hours" or receipt["type"] != "limit"
+            or receipt.get("trigger", "immediate") != "immediate"):
         raise ValueError("broker order differs from the claimed order")
     state = receipt["state"]
     if state not in WORKING | TERMINAL or (intent["status"] in TERMINAL and intent["status"] != state):
@@ -192,9 +205,15 @@ def reconcile(ledger, key, receipt, *, submission_response=False):
     fills = []
     for fill in legs[0].get("executions") or []:
         fill_id = str(UUID(fill["id"]))
+        trade_date = iso_time(fill["timestamp"]).astimezone(EASTERN).date().isoformat()
+        if fill.get("trade_date", trade_date) != trade_date:
+            raise ValueError("broker execution date and timestamp disagree")
+        price, limit = number(fill["price"]), number(expected["price"])
+        if ((target["side"] == "buy" and price > limit)
+                or (target["side"] == "sell" and price < limit)):
+            raise ValueError("broker execution price violates the claimed limit")
         fills.append({"fill_id": fill_id, "side": target["side"], "symbol": intent["occ"],
-                      "qty": quantity(fill["quantity"]), "price": float(number(fill["price"])),
-                      "date": iso_time(fill["timestamp"]).astimezone(EASTERN).date().isoformat(),
+                      "qty": quantity(fill["quantity"]), "price": float(price), "date": trade_date,
                       "reason": intent["reason"]})
     processed = quantity(receipt["processed_quantity"])
     if (sum(f["qty"] for f in fills) != processed or len({f["fill_id"] for f in fills}) != len(fills)
@@ -249,7 +268,8 @@ def main():
             for day in sorted({fill["date"] for fill in fills}):
                 save_json(events, {"fills": [fill for fill in fills if fill["date"] == day]})
                 _apply_fills(SimpleNamespace(ledger=working, fills=events, context=context, date=day,
-                                             config=args.config, plan_b=True, plan_b_live=True))
+                                             config=args.config, plan_b=True, plan_b_live=True,
+                                             reconciled_intent_key=args.key))
             _save_ledger(args.ledger, load_json(working))
         print(json.dumps({"key": args.key, "status": intent["status"],
                           "processed_quantity": intent["processed_quantity"]}))

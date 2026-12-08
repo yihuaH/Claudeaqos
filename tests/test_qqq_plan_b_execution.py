@@ -127,6 +127,37 @@ class PlanBExecutionTests(unittest.TestCase):
         bad_execution["legs"][0]["executions"] = []
         with self.assertRaisesRegex(ValueError, "fills disagree"):
             reconcile(self.ledger, intent["key"], bad_execution, submission_response=True)
+        off_limit = deepcopy(correct)
+        off_limit["legs"][0]["executions"][0]["price"] = "10.06"
+        with self.assertRaisesRegex(ValueError, "violates the claimed limit"):
+            reconcile(self.ledger, intent["key"], off_limit, submission_response=True)
+
+    def test_later_rung_can_buy_while_a_reconciled_gtc_is_open(self):
+        self.ledger["positions"][OCC] = {"underlying": "QQQ", "contracts": 1, "entry_fill_price": 10,
+                                         "entry_cost_usd": 1000, "entry_date": DAY}
+        self.snapshot["positions"][OCC] = 1
+        self.plan["gtc_targets"] = [{"occ": OCC, "action": "sell_to_close", "contracts": 1,
+                                     "order_type": "limit", "time_in_force": "gtc", "limit_price": 13}]
+        gtc = self.claim(role="take_profit")
+        reconcile(self.ledger, gtc["key"], self.receipt(gtc["broker_order"], state="confirmed"),
+                  submission_response=True)
+        self.snapshot["working_orders"] = [{"id": ORDER, "option_id": OPTION, "side": "sell"}]
+        self.plan["plan_b"].update(rung=5, consumed_rung=4)
+        self.assertIsNotNone(self.claim())
+
+    def test_later_rung_does_not_buy_against_untracked_sell(self):
+        self.snapshot["working_orders"] = [{"id": ORDER, "option_id": OPTION, "side": "sell"}]
+        with self.assertRaisesRegex(ValueError, "untracked working sell"):
+            self.claim()
+
+    def test_delayed_fill_of_claimed_older_rung_preserves_newer_rung(self):
+        order = self.claim()
+        self.reconcile_cli(order, self.receipt(order["broker_order"], state="confirmed"))
+        later = {"date": DAY, "reset_high": 695.57, "rung": 5, "filled_occs": ["QQQ270319C00710000"]}
+        self.ledger["plan_b_entry"] = later
+        self.reconcile_cli(order, self.receipt(order["broker_order"]), submission=False)
+        self.assertEqual(self.ledger["plan_b_entry"], later)
+        self.assertEqual(self.ledger["positions"][OCC]["contracts"], 1)
 
     def test_partial_gtc_keeps_remaining_holding_and_replay_does_not_reduce_it(self):
         self.ledger["positions"][OCC] = {"underlying": "QQQ", "contracts": 2, "entry_fill_price": 10,

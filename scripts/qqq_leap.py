@@ -752,13 +752,21 @@ def _apply_fills(a):
                 key = (entry["reset_high"], entry["rung"], today)
                 prior = led.get("plan_b_entry") or {}
                 previous = (prior.get("reset_high", 0), prior.get("rung", 0), prior.get("date", ""))
-                if key < previous or (key[:2] == previous[:2] and key[2] != previous[2]):
-                    raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
+                older_rung = key < previous
+                if older_rung or (key[:2] == previous[:2] and key[2] != previous[2]):
+                    intent_key = getattr(a, "reconciled_intent_key", None)
+                    intent = led.get("plan_b_order_intents", {}).get(intent_key, {})
+                    reconciled_same_day = (older_rung and key[2] == previous[2] and intent.get("occ") == occ
+                                           and intent.get("context") == ctx and intent.get("broker_order_id")
+                                           and intent.get("processed_quantity") == qty)
+                    if not reconciled_same_day:
+                        raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
                 completed = prior.get("filled_occs", []) if key == previous else []
                 if occ in completed or price > ctx_buys[occ]["limit_price"]:
                     raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
-                led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
-                                       "filled_occs": [*completed, occ]}
+                if not older_rung:
+                    led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
+                                           "filled_occs": [*completed, occ]}
         trades.append(trade)
         if side == "buy":
             c = ctx_buys.get(occ, {})

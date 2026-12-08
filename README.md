@@ -175,7 +175,7 @@ GitHub 已接受更新。入场意图按参考高点、回撤档位和期限去�
 `--ledger <副本> claim --plan <signal.json> --snapshot <对账快照> --instrument <选中合约> --role <角色> --index <序号>`。
 角色是 `buy`、`take_profit` 或 `protective`，序号从 0 开始。快照使用同一已验证账户，包含
 `account_number`、`observed_at`、`plan_quote_at`、`session_date`、`regular_session`、以 OCC 为键的
-`positions`、含 `option_id` 和 `side` 的 `working_orders`、`cash`、`unleveraged_buying_power`、
+`positions`、含券商订单 `id`、`option_id` 和 `side` 的 `working_orders`、`cash`、`unleveraged_buying_power`、
 `reserved_buy_premium` 和 `order_fee_reserve`。现金和报价快照仅在临时目录使用。
 
 收到 `claim` 后，先以当前 GitHub 文件 SHA 更新正式账本，再使用其中的 `broker_order`。
@@ -183,6 +183,8 @@ GitHub 已接受更新。入场意图按参考高点、回撤档位和期限去�
 回执包含同一券商账户的 `account_number` 和原始 `order`。仅对本轮直接收到的同一笔提交
 响应加 `--submission-response`。查询、预检和成交回写继续使用券商的原始订单及成交 ID。
 对账后的账本仍以当前文件 SHA 写回。成交落账后重新生成当前计划，再认领 +30% GTC 止盈。
+同一合约已有一个已对账的有效 GTC 止盈时，新的买入档仍可买入。新增买入成交后，先对账旧止盈单并确认撤单，
+再按合并后的实际加权成本和可卖张数挂新的 GTC。同日较早档位的已认领买单晚成交时，成交照常记账，已消耗档位不回退。
 
 实盘回写使用 `qqq_leap.py apply --plan-b-live`。开仓成交使用当日信号上下文，每笔成交须带有
 可重复取得的 `fill_id`。使用券商成交唯一标识，不能每次对账重新生成 ID。GTC 成交按实际价格
