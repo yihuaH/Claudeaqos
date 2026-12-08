@@ -1,0 +1,147 @@
+import json
+import subprocess
+import sys
+import unittest
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import UUID
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from qqq_plan_b_execution import claim, reconcile
+
+
+ACCOUNT = "test-agentic-account"
+OPTION = "a55a92e0-d62a-4cb6-9912-c05afca44b7e"
+ORDER = "80413a9b-1c9e-4880-83c0-f26de7acd57c"
+FILL = "88eddc56-2fef-48e2-b36f-f9463eda810a"
+OCC = "QQQ270319C00700000"
+DAY = "2026-12-08"
+NOW = datetime(2026, 12, 8, 19, 20, tzinfo=timezone.utc)
+
+
+class PlanBExecutionTests(unittest.TestCase):
+    def setUp(self):
+        entry = {"date": DAY, "rung": 4, "consumed_rung": 3, "reset_high": 695.57}
+        self.plan = {"enabled": True, "halted": False, "simulation_only": False,
+                     "date": DAY, "entry_signal": True, "plan_b": entry, "gtc_targets": [], "sells": [],
+                     "buys": [{"occ": OCC, "action": "buy_to_open", "rung": "dte~90", "contracts": 1,
+                               "order_type": "limit", "time_in_force": "gfd", "limit_price": 10.05}]}
+        self.ledger = {"positions": {}, "trades": [], "round_trips": []}
+        self.snapshot = {"observed_at": NOW.isoformat(), "plan_quote_at": NOW.isoformat(),
+                         "session_date": DAY, "regular_session": True, "account_number": ACCOUNT,
+                         "positions": {}, "working_orders": [], "cash": "2000", "unleveraged_buying_power": "5000",
+                         "reserved_buy_premium": "0", "order_fee_reserve": "1"}
+        self.instrument = {"id": OPTION, "chain_symbol": "QQQ", "expiration_date": "2027-03-19",
+                           "strike_price": "700", "type": "call", "trade_value_multiplier": "100",
+                           "state": "active", "tradability": "tradable",
+                           "min_ticks": {"cutoff_price": "0", "below_tick": "0.01", "above_tick": "0.01"}}
+
+    def claim(self, role="buy"):
+        return claim(self.ledger, self.plan, self.snapshot, self.instrument, role, 0, ACCOUNT, NOW)
+
+    def receipt(self, payload, *, state="filled", qty=1, price="10.01"):
+        leg = dict(payload["legs"][0], option_type="call", ratio_quantity="1", executions=[])
+        if state == "filled" or state == "partially_filled":
+            leg["executions"] = [{"id": FILL, "timestamp": NOW.isoformat(), "quantity": str(qty), "price": price}]
+        return {"id": ORDER, "chain_symbol": "QQQ", "legs": [leg], "state": state,
+                "processed_quantity": str(qty if leg["executions"] else 0), "quantity": payload["quantity"],
+                "price": payload["price"], "type": "limit", "market_hours": "regular_hours",
+                "time_in_force": payload["time_in_force"]}
+
+    def reconcile_cli(self, intent, receipt, *, submission=True):
+        with TemporaryDirectory() as path:
+            root = Path(path)
+            ledger, config, account, broker = (root / name for name in ("ledger", "config", "account", "receipt"))
+            for file, data in ((ledger, self.ledger), (config, json.loads(
+                    (ROOT / "strategy" / "qqq_leap.json").read_text(encoding="utf-8"))),
+                    (account, {"account_number": ACCOUNT}),
+                    (broker, {"account_number": ACCOUNT, "order": receipt})):
+                file.write_text(json.dumps(data), encoding="utf-8")
+            cmd = [sys.executable, "-X", "utf8", "-B", str(ROOT / "scripts" / "qqq_plan_b_execution.py"),
+                   "--ledger", str(ledger), "--config", str(config), "--account-config", str(account),
+                   "reconcile", "--key", intent["key"], "--receipt", str(broker)]
+            if submission:
+                cmd.append("--submission-response")
+            run = subprocess.run(cmd, capture_output=True, encoding="utf-8")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.ledger = json.loads(ledger.read_bytes())
+            return [json.loads(line) for line in run.stdout.splitlines()]
+
+    def test_one_claim_per_rung_and_tenor_after_restart(self):
+        first = self.claim()
+        self.assertEqual(first["broker_order"]["account_number"], ACCOUNT)
+        UUID(first["broker_order"]["ref_id"])
+        self.assertNotIn(ACCOUNT, json.dumps(self.ledger))
+        self.ledger = json.loads(json.dumps(self.ledger))
+        self.assertIsNone(self.claim())
+        self.plan["buys"][0]["rung"] = "dte~180"
+        with self.assertRaisesRegex(ValueError, "unresolved submission"):
+            self.claim()
+
+    def test_guards_cash_signal_age_and_option_identity(self):
+        self.snapshot["reserved_buy_premium"] = "1000"
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            self.claim()
+        self.snapshot["observed_at"] = (NOW - timedelta(minutes=3)).isoformat()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.claim()
+        self.snapshot["observed_at"] = NOW.isoformat()
+        self.instrument["strike_price"] = "705"
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.claim()
+
+    def test_queued_is_not_a_fill_and_confirmed_fill_creates_gtc(self):
+        first = self.claim()
+        queued = self.receipt(first["broker_order"], state="queued")
+        self.reconcile_cli(first, queued)
+        self.assertEqual(self.ledger["positions"], {})
+        filled = self.receipt(first["broker_order"])
+        report = self.reconcile_cli(first, filled, submission=False)
+        self.assertEqual(len(self.ledger["trades"]), 1)
+        self.assertEqual(report[0]["gtc_targets"][0]["limit_price"], 13.02)
+        self.reconcile_cli(first, filled, submission=False)
+        self.assertEqual(len(self.ledger["trades"]), 1)
+
+        self.snapshot["positions"][OCC] = 1
+        self.plan["gtc_targets"] = report[0]["gtc_targets"]
+        self.instrument["min_ticks"]["above_tick"] = "0.05"
+        gtc = self.claim(role="take_profit")["broker_order"]
+        self.assertEqual((gtc["price"], gtc["time_in_force"], gtc["quantity"]), ("13.05", "gtc", "1"))
+        self.assertEqual(gtc["legs"][0]["position_effect"], "close")
+        self.assertIsNone(self.claim(role="take_profit"))
+
+    def test_unknown_submit_and_bad_receipts_require_reconciliation(self):
+        intent = self.claim()
+        correct = self.receipt(intent["broker_order"])
+        with self.assertRaisesRegex(ValueError, "matching reference"):
+            reconcile(self.ledger, intent["key"], correct)
+        wrong = deepcopy(correct)
+        wrong["legs"][0]["side"] = "sell"
+        with self.assertRaisesRegex(ValueError, "differs"):
+            reconcile(self.ledger, intent["key"], wrong, submission_response=True)
+        bad_execution = deepcopy(correct)
+        bad_execution["legs"][0]["executions"] = []
+        with self.assertRaisesRegex(ValueError, "fills disagree"):
+            reconcile(self.ledger, intent["key"], bad_execution, submission_response=True)
+
+    def test_partial_gtc_keeps_remaining_holding_and_replay_does_not_reduce_it(self):
+        self.ledger["positions"][OCC] = {"underlying": "QQQ", "contracts": 2, "entry_fill_price": 10,
+                                         "entry_cost_usd": 2000, "entry_date": DAY}
+        self.snapshot["positions"][OCC] = 2
+        self.plan["gtc_targets"] = [{"occ": OCC, "action": "sell_to_close", "contracts": 2,
+                                     "order_type": "limit", "time_in_force": "gtc", "limit_price": 13}]
+        exit_order = self.claim(role="take_profit")
+        receipt = self.receipt(exit_order["broker_order"], state="partially_filled", price="13.01")
+        self.reconcile_cli(exit_order, receipt)
+        self.reconcile_cli(exit_order, receipt, submission=False)
+        holding = self.ledger["positions"][OCC]
+        self.assertEqual((holding["contracts"], holding["entry_cost_usd"]), (1, 1000))
+        self.assertEqual([trade["contracts"] for trade in self.ledger["round_trips"]], [1])
+
+
+if __name__ == "__main__":
+    unittest.main()
