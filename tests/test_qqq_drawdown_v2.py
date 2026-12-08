@@ -128,7 +128,7 @@ class DrawdownTests(unittest.TestCase):
         self.assertEqual(json.loads((root / 'ledger').read_text()),
                          {'positions': {}, 'round_trips': []})
         for expiry, entry_date, bid, reason in [
-            ('2027-03-19', '2026-12-07', 6.1, 'take_profit'),
+            ('2027-03-19', '2026-12-07', 6.5, 'take_profit'),
             ('2027-03-19', '2026-10-01', 4, 'time_stop'),
             ('2026-12-18', '2026-12-07', 4, 'force_exit_dte')]:
             occ = 'QQQ' + expiry[2:].replace('-', '') + 'C00100000'

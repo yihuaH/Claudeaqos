@@ -15,13 +15,19 @@ from qqq_drawdown_v2 import positive, research_config
 from qqq_leap import cmd_signal
 
 
+def v2_config(path):
+    cfg = research_config(json.loads(pathlib.Path(path).read_text(encoding='utf-8')))
+    cfg['exit']['take_profit_mult'] = 1.30
+    return cfg
+
+
 def evaluate(args, event=None):
     for field in ('cash', 'buying_power', 'portfolio_value'):
         value = getattr(args, field, None)
         if value is None or not math.isfinite(float(value)) or float(value) < 0:
             raise ValueError('explicit nonnegative cash, buying power and portfolio value required')
     positive(args.portfolio_value)
-    cfg = research_config(json.loads(pathlib.Path(args.config).read_text(encoding='utf-8')))
+    cfg = v2_config(args.config)
     # Enable calculations only inside a temporary offline simulation config.
     cfg['enabled'] = True
     local = copy.copy(args)

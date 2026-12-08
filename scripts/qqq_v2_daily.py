@@ -11,7 +11,7 @@ from datetime import datetime
 
 from qqq_drawdown_v2 import observe
 from qqq_v2_outbox import ACCOUNT, canonical, enqueue_in_transaction, transaction
-from qqq_v2_shadow import evaluate
+from qqq_v2_shadow import evaluate, v2_config
 
 
 def plan(args, db_path, observation):
@@ -88,7 +88,9 @@ def apply_reconciled(db_path, ledger, config):
                 (root / 'fills.json').write_text(canonical({'fills': [fill]}), encoding='utf-8')
                 ctx = {'buys' if side == 'buy' else 'sells': [order]}
                 (root / 'context.json').write_text(canonical(ctx), encoding='utf-8')
-                args = SimpleNamespace(ledger=ledger, config=config, date=day,
+                config_path = root / 'config.json'
+                config_path.write_text(canonical(v2_config(config)), encoding='utf-8')
+                args = SimpleNamespace(ledger=ledger, config=str(config_path), date=day,
                     fills=str(root / 'fills.json'), context=str(root / 'context.json'), execution_ids=True)
                 with contextlib.redirect_stdout(io.StringIO()):
                     cmd_apply(args)
