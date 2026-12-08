@@ -1,0 +1,13 @@
+﻿balance,mode,reserve,bought,funding_skips,intentionally_skipped,incomplete_reserve_quotes,ending_equity,max_drawdown_pct
+2500,observed_bid,False,493,0,0,0,243985.0,-22.17
+2500,observed_bid,True,488,0,5,2,242629.35,-22.64
+2500,target_cap,False,492,1,0,0,123481.84,-28.33
+2500,target_cap,True,474,0,19,2,120221.1,-27.09
+5000,observed_bid,False,493,0,0,0,246485.0,-16.51
+5000,observed_bid,True,493,0,0,2,246485.0,-16.51
+5000,target_cap,False,493,0,0,0,126202.59,-20.12
+5000,target_cap,True,493,0,0,2,126202.59,-20.12
+10000,observed_bid,False,493,0,0,0,251485.0,-11.05
+10000,observed_bid,True,493,0,0,2,251485.0,-11.05
+10000,target_cap,False,493,0,0,0,131202.59,-13.42
+10000,target_cap,True,493,0,0,2,131202.59,-13.42
