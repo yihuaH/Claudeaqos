@@ -1,0 +1,2 @@
+# Only needed for chart rendering; backtest and audit use the Python stdlib.
+matplotlib>=3.9,<4

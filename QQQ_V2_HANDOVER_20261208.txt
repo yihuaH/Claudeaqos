@@ -1,0 +1,248 @@
+Claudeaqos QQQ V2 takeover audit — 2026-12-08 (Asia/Shanghai)
+
+BASELINE AND BACKUP
+Main inspected: 9948ff8db2b630c88726f75fba8eea7b931987b8; fresh clone clean.
+Local branch: codex/qqq-v2-offline.
+Backup: C:\work\Claudeaqos-Main-20261208.bundle (full Main history).
+Read CLAUDE.md, strategy/qqq_leap.json, scripts/qqq_leap.py,
+scripts/daily.py, strategy/playbook.md, state/qqq_leap_positions.json,
+2026-12-02 preclose/wrapup journals and referenced ChatGPT conversation.
+No prior V2 implementation/test artifact was found in this repository,
+synced sources (empty), Desktop/Downloads filename search or returned conversation attachments.
+Only the screenshot was available as a conversation attachment; its claimed
+completion status is not source-code or test evidence. This is a NEW implementation.
+
+CONFIRMED ORIGINAL RULES
+Daily decline <= -2%; SMA200 filter off, though original entry code still
+requires enough history to calculate SMA200. Old DTE targets: 148/85/330.
+Old delta band .25-.40, target .30. Normal spread cap 8%, annual rung 10%.
+Take-profit actual weighted average entry x1.20, 20 trading-day time stop,
+clock does not reset on adds, DTE <=30 protection, no rolling.
+Funding min(buying_power,cash), whole independent orders skipped if unfunded.
+Realized loss >=50% portfolio circuit breaker; amount/concurrency caps null.
+Original same-OCC lots merge and original apply is NOT fill-idempotent:
+replaying identical fills appends trades and can double counted inventory.
+daily.py plans orders; session tools execute them. GitHub alone is not an executor.
+Recent preclose journal reports max(empty sequence) in retired weekly-option
+phase; code confirms max() can be empty when only legacy positions remain.
+This unrelated production issue is not changed by this PR.
+
+BEFORE/AFTER FILE LIST
+Before: no V2 source or tests verified. Historical ledger: 31 trades,
+15 round trips, zero open positions. Historical journals preserved.
+Modified scripts/qqq_leap.py: optional internal entry decision parameter
+(CLI unchanged); UTF-8 signal output fixes Windows encoding failure.
+Added scripts/qqq_drawdown_v2.py: ratcheting reference high, initial tier
+baseline without backfill, 2% increments, SQLite transactional event dedupe.
+Added scripts/qqq_v2_shadow.py: offline adapter to original deterministic
+selection/exits/funding/circuit breaker; no daily.py order buckets or broker API.
+Added tests/test_qqq_drawdown_v2.py: synthetic mechanical and integration tests.
+Added .github/workflows/qqq-v2-offline.yml: tests only; no credentials or trading.
+Added this audit. No config, state ledger, historical journal, authorization,
+autoMode, account limit or scheduled production routine changed.
+
+VALIDATION
+python -m unittest discover -s tests -v: 16 tests pass locally, Python 3.12.
+Covers initialization, boundaries, gaps, rebounds, high-water persistence,
+new-high cycles, restart, duplicate/conflicting observations, concurrent writers,
+invalid data, isolated config, delta selection and original engine integration.
+Integration covers three tenors, insufficient cash (no borrowing), no-event
+entry suppression, take profit, 20-day time stop, DTE protection, circuit breaker,
+and unchanged input ledger. Synthetic fixtures are NOT market backtests.
+git diff --check: pass. No real order/review/cancel tool invoked.
+
+SEPARATE CHECK: HISTORICAL OPTION RETURN BACKTEST — BLOCKED
+No historical option quote/Greek dataset present in inspected repository.
+Connected Alpaca tools expose option chains/latest snapshots but not historical
+option quotes. Robinhood tools expose current options quotes, not option history.
+Official documentation: https://docs.alpaca.markets/us/docs/historical-option-data
+Historical coverage begins February 2024; indicative prices are derived and are
+not actual OPRA quotes; OPRA requires subscription. Subscription entitlement and
+historical contract universe/Greeks completeness have NOT been verified.
+Need actual dated chains/deltas and bid/ask through all exits, calendar, fees,
+quote age, delisted contracts and execution assumptions before reporting returns.
+Historical observed quotes still simulate execution and are not actual fills.
+No model-valued return or new historical signal-frequency statistic is reported.
+
+SEPARATE CHECK: BROKER PERMISSIONS — READ-ONLY VERIFIED
+Target account ending 5265 currently active, limited margin, options level 3,
+accessible to this agent; current nickname MCP differs from old Agentic text.
+Read-only portfolio: value/cash/buying power/unleveraged buying power $10,755.26.
+Read-only options positions empty; matches repository open positions.
+Open orders, stock positions, and full historical executions not reconciled here.
+No account settings or authorization changed. Other accounts not accessed beyond
+account-list discovery.
+
+SEPARATE CHECK: UNATTENDED EXECUTION — BLOCKED / UNVERIFIED
+Code: offline computations pass; no unattended runner or execution outbox exists.
+Platform: connected tools do not prove background-session invocation/approval
+behavior, available credentials, waking schedule, or order-placement permission.
+Broker: read permissions/option level confirmed, actual order acceptance untested.
+No order was submitted to test those layers. Old Claude success cannot prove Codex.
+
+INTEGRATION AND DEPLOYMENT STATUS
+Offline original-engine adapter implemented and tested. Production daily.py
+integration, account-isolated executor, persistent fill/order reconciliation,
+crash-safe per-tier retry/reservation, reports and blocked-platform fallback remain.
+SQLite events are SIGNAL consumption records, not execution/fill idempotency.
+A failed downstream simulation does not automatically replay consumed events.
+Three-tenor candidate generation must reserve earlier tiers' costs before later
+tiers and refresh funds before any eventual execution. No executor supplied.
+Production deployment is deliberately NOT complete. Branch + draft PR only.
+
+OPEN SEMANTICS / DATA RISKS
+90/180/365 DTE bands [60,120]/[150,210]/[330,400] are provisional, not optimized.
+Current implementation starts a new 2% cycle at a genuine new high; this is an
+explicit implementation assumption for review. Rebounds below high never rearm.
+Input must contain 20 completed regular-session trading bars with positive volume,
+real high prices, no interpolation, and a timezone-aware observation. Caller must
+independently validate exchange-calendar continuity, freshness, timestamp session,
+source provenance and adjusted/unadjusted consistency; code cannot prove truth
+of a supplied source label. Tests use synthetic dates, not an exchange calendar.
+Do not seed live state from cached conversation market values without fresh data.
+No production readiness or profitable strategy claim is made.
+
+CONTINUATION — 2026-12-08
+User ended permission verification. Prior chat records confirm a real test
+order was accepted and then cancelled with zero fills. Background unattended
+submission is recorded as USER-CONFIRMED successful, not independently rerun.
+The earlier UNVERIFIED verification status above is superseded by this note.
+This does not activate V2 or change strategy authorization/configuration.
+
+Added scripts/qqq_v2_outbox.py and tests/test_qqq_v2_outbox.py.
+The new SQLite intent journal stores immutable engine-order payloads with stable
+UUID ref_ids, isolates the allowed account, atomically claims each intent once,
+and preserves uncertain submitting state after crashes for broker reconciliation.
+Broker execution IDs deduplicate executions; conflicting payloads roll back the
+whole transaction. Terminal states cannot regress. Different drawdown tiers
+can intentionally have distinct orders for the same OCC.
+Local unittest discovery: 24 tests pass (16 existing + 8 new). Diff check passes.
+No historical ledger, prior journal, live config or authorization modified.
+
+Still required: signal-to-intent adapter, per-order funds reservation and fresh
+risk recheck, broker execution adapter, execution-to-JSON-ledger atomic apply,
+daily.py/playbook wiring, market-data/session validation and reporting.
+The outbox has NO broker calls and is not used by daily.py yet. Its execution
+journal alone does not make original qqq_leap.py apply replay-safe. Uncertain
+submissions must be reconciled before any attempt to submit another order.
+Historical option return backtest still needs genuine dated quote/Greek data.
+
+DAILY SHADOW AND LEDGER CONTINUATION — 2026-12-08
+Added scripts/qqq_v2_daily.py and tests/test_qqq_v2_daily.py; modified
+scripts/daily.py, scripts/qqq_leap.py and scripts/qqq_v2_outbox.py.
+35 local tests pass, including the actual daily.py CLI. Diff check passes.
+
+daily.py --v2-shadow-input <manifest.json> --plan-only --date <date>
+  --portfolio-value <PV> --buying-power <BP> --cash <cash> --workdir <scratch>
+is a dedicated early-return shadow path; it does not run the normal trading
+phases and always emits execution_allowed=false and place_now={}.
+Manifest fields: ledger (isolated V2 ledger path), historicals (list of paths),
+quotes (path), chain (path), observation (observe() kwargs excluding db_path:
+bars, timestamp, price, source, optional session_high). Paths are resolved from
+the process working directory; absolute paths are recommended. Use a separate
+scratch directory for shadow runs, never reuse this database for live trading.
+
+Persisted unplanned signals recover after a planning crash. Tier planning,
+order intent inserts and planning checkpoints commit in one transaction.
+Outstanding buy intents reserve cash before later tiers. Unplanned signals
+from a prior date stop planning instead of becoming stale orders. Missing
+contracts/funding create explicit skips; they are not silently retried later.
+Exit planning is once per date in this shadow prototype; no intraday refresh.
+
+qqq_leap.py apply --execution-ids requires individual broker execution IDs,
+rejects conflicting repeats, serializes V2 writers with a SQLite sidecar lock,
+and writes positions/history/ID markers via fsync plus atomic file replacement.
+Legacy apply refuses ledgers already marked as V2. Use an isolated ledger;
+all writers must use the ID-aware path. Historical production ledger untouched.
+qqq_v2_daily.apply_reconciled replays the SQLite execution journal into that
+ledger with actual broker execution dates and original engine entry context.
+Cross-store recovery is replay-based: JSON ID markers prevent duplicates even
+if the process stops after JSON replacement. No separate applied flag is used.
+Inherited partial-sell rejection remains a hard stop requiring reconciliation;
+this is not yet a complete live partial-fill adapter. Reconciliation rejects
+executions exceeding intended contracts and filled status with missing fills.
+UTF-8 file IO fixes are scoped to qqq_leap.py and daily.py.
+
+Remaining production gaps: broker response normalization and session executor,
+timestamp/calendar/source/quote freshness checks, execution-time funds and risk
+rechecks, live outbox/ledger consistency gating, partial sell handling,
+intraday exit refresh, reporting/fallback and deployment. The shadow adapter
+deliberately enables calculations in an isolated simulation config and must
+never be treated as a live authorization gate. No production config activated.
+
+TWO-STRATEGY RESEARCH BACKTEST — 2026-12-08
+User selected model return estimates plus observed daily-bar signal comparison,
+and requested cloud storage. Study and reproducibility inputs/results are in
+research/qqq_compare_20261208 on the existing development branch / PR #24.
+Observed source: connected Alpaca SIP daily OHLCV and market calendar,
+2016-01-04 through 2026-12-07, 2748 unique sessions, no missing calendar days.
+2016 is warmup; comparison begins 2017-01-03, $10,000 each, no deposits/borrowing.
+Both current strategy configurations are replayed with original deterministic
+selection, exit, weighted-cost merge, holding clock and circuit breaker code.
+10 runs cover both strategies under five IV/spread scenarios.
+
+ALL OPTION CONTRACT UNIVERSES, GREEKS, QUOTES AND FILLS ARE SYNTHETIC.
+No genuine historical option-return backtest has been completed. Local REST
+history probes returned HTTP 401; connected tools returned underlying bars,
+but have no historical option quote/chain endpoint. Black-Scholes estimates
+with trailing-only volatility, constant assumed rates/dividends and hypothetical
+monthly strikes/expiries cannot establish real executable returns.
+Same-close simulated fills may be optimistic; daily observations miss intraday
+crossings. Annual 2026 results are partial. DTE bands and new-high resets remain
+development assumptions. No production configuration or scheduled runner changed.
+
+Base model: original ending equity $124,444.21, CAGR 28.92%, max drawdown 41.51%;
+V2 $234,801.92, CAGR 37.44%, max drawdown 12.00%. These are MODEL SCENARIOS,
+not observed historical option performance or proof of real-world superiority.
+Observed daily signal events: original 171; V2 165 tiers over 2496 sessions.
+Independent arithmetic audit checks all 10 runs' fills, weighted basis, cash,
+positions, P&L, fees, annual compounding and drawdowns; no borrowing observed.
+38 unittest checks pass, including model price/delta consistency, no backfill,
+and prefix invariance (no future calibration). These checks do not validate
+option model prices or simulated fill feasibility.
+Report: report.html; chart: comparison.png; detailed records: results/.
+Frozen config: data/strategy_original.json. Source data and code SHA256:
+results/audit.json. Rendering requires matplotlib; backtest/audit use stdlib.
+
+TAKE-PROFIT SENSITIVITY — 2026-12-08
+User requested continuing the 20% take-profit evaluation. Added tp_sweep.py,
+tp_render.py and tp_sweep/ research records, chart and self-contained HTML.
+Targets: 10/15/20/25/30/40/50%, both original and V2, five fixed IV/spread
+scenarios (70 cases), plus 14 separate target-cap execution diagnostics.
+All 84 cases are recomputed and case-bound to normalized input/config/engine/
+research code hashes. All 10 current 20% scenarios reproduce frozen e997171
+daily equity and fills exactly. Compressed case records are deterministic gzip.
+
+77 cases cover the full study period; seven stop before an unsupported expiry
+path following inherited halts. These seven are NOT included in full-period
+parameter rankings. They retain pre-stop cash, holdings, loss and halt dates.
+No post-expiry repricing is used by this sweep. Zero-bid exit and expired
+inventory checks are explicit. This is a research safeguard, not a change to
+production halt/exit policy. The legacy simulator default is retained for
+baseline compatibility; the sweep explicitly enables the stop safeguard.
+An inherited halt prevents all orders including protective exits. It must not
+be mistaken for automatic liquidation. No production setting is changed here.
+
+The target-cap diagnostic clips only already-triggered daily take-profit sales
+to the target (rounded down to the model quote precision). It is NOT intraday
+monitoring or a strict lower bound for total account returns: future cash,
+inventory and circuit breakers can change. Full option prices remain synthetic.
+Fast IO shares read-only market data but copies apply/save ledgers; six small
+dual-path checks and the 10 full frozen-baseline comparisons verify equivalence.
+42 tests pass, including an artificial halt that must stop before post-expiry
+valuation. CI additionally audits all 84 saved cases without credentials.
+
+V2 base 20/30/50% take-profit model CAGR: 37.44/38.39/39.39%; drawdown:
+12.00/11.05/11.42%. Target-cap diagnostic CAGR: 25.21/29.61/33.71%; drawdown:
+15.89/13.42/13.28%. These are model sensitivities, not executable returns.
+Original strategy base CAGR peaks at 15% among tested targets; 20% is close.
+V2 50% is the upper grid boundary, not an established optimum. 30/50% are
+research candidates only; live take-profit remains 20%. No deployment implied.
+
+Report: research/qqq_compare_20261208/tp_sweep/report.html.
+Reproduce: python research/qqq_compare_20261208/tp_sweep.py --workers 3.
+Audit: same command with --audit-only. Rendering: tp_render.py.
+Holding-time metrics follow the merged position's first-entry clock, weighted
+by contracts; profit-taking return medians are unweighted merged-position
+medians; wins are pre-fee while account returns include assumed fees. Retrospective
+2017-2021 / 2022-2026 cuts are diagnostics, never claimed as out-of-sample tests.

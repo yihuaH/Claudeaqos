@@ -1,0 +1,15 @@
+{
+  "rows": 2748,
+  "start": "2016-01-04",
+  "end": "2026-12-07",
+  "missing_sessions": 0,
+  "duplicate_dates": 0,
+  "invalid_ohlcv": 0,
+  "files": {
+    "alpaca_calendar.json": "14f6cc92527dc4cc3bf26d54756a5e9935aca7d5244b06b97a3541cc3570d505",
+    "alpaca_qqq_daily.json": "284903bdd0fbc12bd8ea06c9cb6c379af632b7a9ff862fe509159c6e0d29b466",
+    "strategy_original.json": "8928a53f135c1787af494bcb488a028468021a574fd140bb75d8754106501b20"
+  },
+  "provenance": "Connected Alpaca get_stock_bars SIP and get_calendar; unverified corporate-action adjustment metadata",
+  "hash_encoding": "UTF-8 normalized to LF line endings"
+}
