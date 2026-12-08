@@ -568,9 +568,11 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
     # --plan-only: 与周call 同约定 —— 信号产出改写 workdir, 绝不碰 state/ (干跑不留痕)
     leap_ctx = (f"{W}/{key}_last_orders.json" if a.plan_only
                 else f"state/{key}_last_orders.json")
+    plan_b_live = key == "qqq_leap" and cfg.get("plan_b_live") is True
+    mode = ["--plan-b-live"] if plan_b_live else []
     base = ["--config", f"strategy/{cfg_name}", "--ledger", led_path,
             "--historicals", f"{W}/bars.json", "--quotes", f"{W}/quotes.json",
-            "--date", a.date]
+            "--date", a.date] + mode
     out = R.run(["scripts/qqq_leap.py", "window"] + base + ["--out", f"{W}/{key}_window.json"],
                 f"{key}.window", critical=False)
     if out is None:
@@ -584,6 +586,8 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
           "spot": win.get("price"), "day_return_pct": win.get("day_return_pct"),
           "sma200": win.get("sma200"), "above_sma200": win.get("above_sma200"),
           "held_occs": held, "need_chain": win.get("need_chain")}
+    if plan_b_live:
+        ql["plan_b"] = win.get("plan_b")
 
     if not chain and not (held or win.get("entry_signal")):
         ql["resolved"] = "no_action"
@@ -598,7 +602,7 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
                       "**必须含 delta**): 持仓合约 " + (", ".join(held) or "(无)") +
                       ("; 入场候选见 need_chain 区间" if win.get("entry_signal") else "")),
             "step2": (f'原样落盘为 {{"{cfg.get("underlying", "QQQ")}": {{OCC: {{bid, ask, delta, ...}}}}}} 后跑: '
-                      f"python3 scripts/qqq_leap.py signal --config strategy/{cfg_name} "
+                      f"python3 scripts/qqq_leap.py signal {' '.join(mode)} --config strategy/{cfg_name} "
                       f"--ledger {led_path} --chain <该文件> "
                       "--historicals <bars> --quotes <quotes> --date " + a.date +
                       " --portfolio-value <PV> --buying-power <BP> --cash <CASH> "
@@ -609,6 +613,10 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
             "_why_not_automatic": ("选档要券商 delta, 而 MCP 取数驱动器碰不到 —— 与正股"
                                    "「当日决策价必须走券商」同一条纪律"),
         }
+        if plan_b_live:
+            ql["session_action_required"]["step3"] = (
+                "方案 B 按 README 的 GTC 对账流程处理。保留稳定的成交 fill_id，"
+                "并使用 apply --plan-b-live 回写；当前模式先补齐实时报价与现金。")
         if held:
             ql["warning"] = ("⚠️ 有持仓但本次没传 --leap-chain → **本轨道的止盈/时间止损本次没有判定**。"
                              "缺报价会让时间止损静默失效 (红线6), 必须补链重跑 signal。")
@@ -636,9 +644,11 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
                "skips": o.get("skips", []), "warnings": o.get("warnings", []),
                "chain_diag": o.get("chain_diag"), "funding_gate": o.get("funding_gate"),
                "reserve_usd": round(sum(float(b["total_cost_usd"]) for b in o.get("buys", [])), 2),
-               "_apply": ("成交后: python3 scripts/qqq_leap.py apply "
-                          f"--config strategy/{cfg_name} --ledger {led_path} "
+               "_apply": ("成交后: python3 scripts/qqq_leap.py apply " + " ".join(mode) +
+                          f" --config strategy/{cfg_name} --ledger {led_path} "
                           "--fills <fills> --context " + leap_ctx + " --date " + a.date)})
+    if plan_b_live:
+        ql["gtc_targets"] = o.get("gtc_targets", [])
     for w in o.get("warnings", []):
         R.anomalies.append(f"{label}: {w}")
     plan[key] = ql
@@ -962,6 +972,8 @@ def main():
     p.add_argument("--force", action="store_true", help="忽略幂等/数据源告警强制跑")
     p.add_argument("--plan-only", action="store_true",
                    help="只算信号不写账本/不排纸面单 (干预览与测试; 输出改写 workdir)")
+    p.add_argument("--qqq-plan-b-ledger", help="仅模拟 QQQ 方案 B，指定仓库外的模拟账本")
+    p.add_argument("--qqq-plan-b-bars", help="QQQ 方案 B 的本地日线 JSON，须含日内 high")
     p.add_argument("--phase", choices=["full", "preclose", "wrapup"], default="full",
                    help="拆分式收盘前主跑 (2026-09-10 用户「直接实现」批准): "
                         "preclose = 收盘前关键路径 (preflight→取数→正股信号→期权信号), "
@@ -970,6 +982,27 @@ def main():
                         "wrapup **自动回退跑完整主跑** (fail-safe, 次日 pending); "
                         "full = 原收盘后单跑 (缺省, 未启用收盘前时的行为)")
     a = p.parse_args()
+
+    if a.qqq_plan_b_ledger or a.qqq_plan_b_bars:
+        if not all((a.plan_only, a.qqq_plan_b_ledger, a.qqq_plan_b_bars, a.quotes)) or a.emit_symbols:
+            p.error("方案 B 需要 --plan-only、--qqq-plan-b-ledger、--qqq-plan-b-bars 和 --quotes")
+        workdir = os.path.abspath(a.workdir)
+        out = os.path.abspath(a.out or os.path.join(workdir, "qqq_plan_b.json"))
+        if os.path.commonpath((os.path.realpath(out), REPO)) == REPO:
+            p.error("方案 B 输出必须位于仓库外")
+        os.makedirs(workdir, exist_ok=True)
+        mode = "signal" if a.leap_chain else "window"
+        command = [PY, "scripts/qqq_leap.py", mode, "--plan-b",
+                   "--ledger", os.path.abspath(a.qqq_plan_b_ledger),
+                   "--historicals", os.path.abspath(a.qqq_plan_b_bars),
+                   "--quotes", os.path.abspath(a.quotes), "--date", a.date, "--out", out]
+        if a.leap_chain:
+            command += ["--chain", os.path.abspath(a.leap_chain),
+                        "--portfolio-value", str(a.portfolio_value),
+                        "--buying-power", str(a.buying_power)]
+            if a.cash is not None:
+                command += ["--cash", str(a.cash)]
+        return subprocess.run(command, cwd=REPO).returncode
 
     os.makedirs(a.workdir, exist_ok=True)
 

@@ -16,17 +16,91 @@ strategy/proposals/qqq-leap-call.md §7/§12.6/§15/§16/§17/§18)。
    2026-10-19 实测确认)。与正股"当日决策价必须走券商"同一条纪律。
 """
 import argparse
+import fcntl
+import hashlib
 import json
 import math
 import os
 import sys
 from datetime import date as _date
+from decimal import Decimal, ROUND_CEILING
+from pathlib import Path
+from tempfile import NamedTemporaryFile, gettempdir
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from signals import load_json, save_json, parse_historicals, parse_quotes  # noqa: E402
 from options_overlay import parse_occ, dte  # noqa: E402
 
 UNDERLYING_DEFAULT = "QQQ"
+
+
+def _config(a):
+    cfg = load_json(a.config)
+    if not a.plan_b:
+        return cfg
+    if a.plan_b_live and not (cfg.get("plan_b_live") is True
+                              and cfg.get("enabled") and cfg.get("paper_only") is False):
+        raise SystemExit("方案 B 实盘入口尚未在配置中启用")
+    if cfg.get("underlying", UNDERLYING_DEFAULT) != "QQQ":
+        raise SystemExit("方案 B 仅支持 QQQ")
+    cfg["contract"]["delta_band"] = [0.25, 0.35]
+    for rung in cfg["contract"]["ladder"]:
+        target = rung["target_dte_calendar"]
+        if target not in (85, 148, 330):
+            raise SystemExit(f"方案 B 不认识原期限档: {target}")
+        rung["target_dte_calendar"] = {85: 90, 148: 180, 330: 365}[target]
+    cfg["exit"]["take_profit_mult"] = 1.30
+    return cfg
+
+
+def _plan_b_entry(a, led, price):
+    """按日线高价算回撤，以最近一次成交消耗的档位为准。"""
+    prior = led.get("plan_b_entry") or {}
+    highs = {}
+    for path in a.historicals:
+        for row in load_json(path)["data"]["results"]:
+            if row["symbol"] != "QQQ":
+                continue
+            for bar in row["bars"]:
+                day = bar["begins_at"][:10]
+                if day < a.date and not bar.get("interpolated") and bar.get("session") in (None, "reg"):
+                    highs[day] = bar.get("high", bar.get("high_price"))
+    days = sorted(highs)
+    recent = days[-20:]
+    if len(recent) < 20 or any(highs[day] is None for day in recent):
+        return {"blocked": "plan_b_requires_20_completed_daily_highs"}
+    for day, high in highs.items():
+        if high is not None:
+            highs[day] = Decimal(str(high))
+    spot = Decimal(str(price))
+    if not spot.is_finite() or spot <= 0 or any(
+        not highs[day].is_finite() or highs[day] <= 0 for day in recent
+    ):
+        return {"blocked": "plan_b_invalid_price"}
+    rolling_high = max(highs[day] for day in recent)
+    watermark = Decimal(str(prior.get("reset_high", rolling_high)))
+    # 旧高点滚出 20 日窗口不会重置。日线中高于上一轮高点的新高才会重置。
+    new_high = max(
+        (highs[day] for day in days if day >= prior.get("date", a.date)
+         and highs[day] is not None and highs[day].is_finite()),
+        default=rolling_high,
+    )
+    reset_high = max(watermark, rolling_high, new_high)
+    consumed = 0 if reset_high > watermark else prior.get("rung", 0)
+    drawdown = (rolling_high - spot) * 100 / rolling_high
+    rung = max(0, int(drawdown // 2))
+    out = {"date": a.date, "rolling_high": float(rolling_high), "reset_high": float(reset_high),
+           "drawdown_pct": float(round(drawdown, 6)), "rung": rung, "consumed_rung": consumed}
+    if not rung or rung <= consumed:
+        out["blocked"] = "plan_b_rung_not_new"
+    return out
+
+
+def _gtc_order(occ, pos, multiplier):
+    price = Decimal(str(pos["entry_fill_price"])) * Decimal(str(multiplier))
+    return {"occ": occ, "contracts": pos["contracts"], "action": "sell_to_close",
+            "order_type": "limit", "time_in_force": "gtc", "session": "regular_hours",
+            "limit_price": float(price.quantize(Decimal("0.01"), rounding=ROUND_CEILING))}
 
 
 # ---------- Black-Scholes (仅用于 window 估算行权价取数区间, 不参与任何选档/定价) ----------
@@ -99,6 +173,11 @@ def _entry_signal(cfg, d):
     """
     if cfg.get("entries_paused"):
         return False, ["entries_paused(config)"]
+    if "plan_b" in d:
+        blocked = d["plan_b"].get("blocked")
+        if not blocked and cfg["entry"].get("require_close_above_sma200") and not d["above_sma"]:
+            blocked = "below_sma200"
+        return (not blocked), ([blocked] if blocked else [])
     e = cfg["entry"]
     reasons = []
     if d["sma"] is None:
@@ -163,10 +242,12 @@ def _spread_pct(q):
 
 # ---------- window ----------
 def cmd_window(a):
-    cfg = load_json(a.config)
+    cfg = _config(a)
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     u = cfg.get("underlying", UNDERLYING_DEFAULT)
     d = _derive(cfg, a.historicals, a.quotes, u, a.date)
+    if a.plan_b:
+        d["plan_b"] = _plan_b_entry(a, led, d["price"])
     sig_ok, why = _entry_signal(cfg, d)
 
     cc = cfg["contract"]
@@ -182,6 +263,8 @@ def cmd_window(a):
         "held_occs": sorted((led.get("positions") or {}).keys()),
         "_held_note": "持仓 OCC 必须一并取报价 —— 出场 (止盈/时间止损) 要当前 bid, 没报价就判不了",
     }
+    if a.plan_b:
+        out.update(simulation_only=not a.plan_b_live, plan_b=d["plan_b"])
     if sig_ok:
         # 用 BS 反推 delta∈[0.20,0.50] 的行权价区间 (比 delta_band 更宽), 再夹到 [1.02S, 1.50S]。
         # ⚠️ 这只决定**会话去取哪些合约的报价**, 不决定选哪张; 真正的 delta 过滤在 signal 里
@@ -266,7 +349,8 @@ def _pick(chain, cfg, spot, today, rung=None):
     best_spread = None
     for occ, q in chain.items():
         meta = parse_occ(occ)
-        if not meta or meta["type"] != "C":
+        if (not meta or meta["type"] != "C"
+                or meta["underlying"] != cfg.get("underlying", UNDERLYING_DEFAULT)):
             continue
         diag["n_call"] += 1
         d = dte(meta["expiry"], today)
@@ -310,7 +394,7 @@ def _pick(chain, cfg, spot, today, rung=None):
 
 
 def cmd_signal(a):
-    cfg = load_json(a.config)
+    cfg = _config(a)
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     chain_raw = load_json(a.chain) if a.chain else {}
     chain = chain_raw.get(cfg.get("underlying", UNDERLYING_DEFAULT), chain_raw)
@@ -322,6 +406,9 @@ def cmd_signal(a):
            "buys": [], "sells": [], "skips": [], "warnings": []}
 
     d = _derive(cfg, a.historicals, a.quotes, u, today)
+    if a.plan_b:
+        d["plan_b"] = _plan_b_entry(a, led, d["price"])
+        out.update(simulation_only=not a.plan_b_live, plan_b=d["plan_b"], gtc_targets=[])
     out["spot"] = round(d["price"], 4)
     out["day_return_pct"] = round(d["day_return_pct"], 3)
     out["sma200"] = None if d["sma"] is None else round(d["sma"], 4)
@@ -371,6 +458,8 @@ def cmd_signal(a):
                     if ex.get("max_holding_pct_of_dte") and pos.get("entry_dte")
                     else f"固定 {ex.get('max_holding_trading_days')} 交易日"),
                 "take_profit_line": tp_line, "current_bid": bid}
+        if a.plan_b:
+            out["gtc_targets"].append(_gtc_order(occ, pos, ex["take_profit_mult"]))
         if bid is None:
             out["warnings"].append(
                 f"{occ}: 链里没有当前 bid → **本次无法判定止盈/时间止损**。"
@@ -379,7 +468,7 @@ def cmd_signal(a):
             out["skips"].append({**base, "reason": "no_bid_cannot_evaluate_exit"})
             continue
         reason = None
-        if bid >= tp_line:
+        if bid >= tp_line and not a.plan_b:
             reason = "take_profit"
         elif held >= ts_limit:
             reason = "time_stop"
@@ -393,6 +482,9 @@ def cmd_signal(a):
                 "limit_price": round(bid * sell_factor, 2),
                 "_limit_note": f"limit = 当前 bid × {sell_factor} (出场类, 照常全自动)",
                 "pnl_pct_est": round((bid / float(pos["entry_fill_price"]) - 1) * 100, 2)})
+            if a.plan_b:
+                out["sells"][-1]["requires_gtc_reconciliation"] = True
+                out["gtc_targets"].pop()
         else:
             out["skips"].append({**base, "reason": "hold",
                                  "_why": f"bid {bid:.2f} < 止盈线 {tp_line:.2f}; "
@@ -406,6 +498,11 @@ def cmd_signal(a):
         _emit(out, a.out)
         print(json.dumps({"buys": len(out["buys"]), "sells": len(out["sells"]),
                           "entry_signal": False}, ensure_ascii=False))
+        return 0
+
+    if a.plan_b and a.cash is None:
+        out["skips"].append({"stage": "entry", "reason": "cash_required"})
+        _emit(out, a.out)
         return 0
 
     # ---------- 选档 + 定量 + 资金闸 ----------
@@ -487,7 +584,8 @@ def cmd_signal(a):
                     continue
 
         # --- 防杠杆闸 (红线3 / 红线9③): 本档单笔超 cap → 该档整单跳过**不缩量** ---
-        cost = qty * per
+        limit_price = round(pick["ask"] * buy_factor, 2)
+        cost = round(qty * limit_price * 100, 2) if a.plan_b else qty * per
         if cost > avail:
             out["skips"].append({
                 "stage": "entry", "rung": tag, "occ": pick["occ"],
@@ -510,7 +608,7 @@ def cmd_signal(a):
             "pct_of_portfolio": round(cost / pv * 100, 2),
             "order_type": "limit", "time_in_force": "gfd",
             "est_price": round(pick["ask"], 2),
-            "limit_price": round(pick["ask"] * buy_factor, 2),
+            "limit_price": limit_price,
             "_limit_note": f"limit = ask × {buy_factor} (单腿; 多腿被 Robinhood API 400 拒)",
             "take_profit_line": round(pick["ask"] * float(ex["take_profit_mult"]), 4),
             "_tp_note": ("止盈判定口径 = **当前 bid ≥ 入场 ask 成交价 × "
@@ -535,15 +633,30 @@ def cmd_signal(a):
 
 # ---------- apply ----------
 def cmd_apply(a):
+    if not a.plan_b:
+        return _apply_fills(a)
+    ledger_key = hashlib.sha256(os.fsencode(Path(a.ledger).resolve())).hexdigest()
+    lock_path = Path(gettempdir()) / f"qqq-leap-{ledger_key}.lock"
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _apply_fills(a)
+
+
+def _apply_fills(a):
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     fills = load_json(a.fills)
     ctx = load_json(a.context) if a.context else {}
+    if (a.context and (("plan_b" in ctx) != a.plan_b
+                       or (a.plan_b and ctx.get("simulation_only") != (not a.plan_b_live)))):
+        raise SystemExit("成交上下文与执行模式不匹配")
+    config = _config(a) if a.plan_b else None
     ctx_buys = {o["occ"]: o for o in ctx.get("buys", [])}
     ctx_sells = {o["occ"]: o for o in ctx.get("sells", [])}
     positions = led.setdefault("positions", {})
     trades = led.setdefault("trades", [])
     rts = led.setdefault("round_trips", [])
     today = a.date
+    seen = led.get("plan_b_fills", {}).copy() if a.plan_b else {}
 
     opened = [f["symbol"] for f in fills["fills"] if f.get("side") == "buy"]
     if opened and not a.context:
@@ -563,13 +676,46 @@ def cmd_apply(a):
         meta = parse_occ(occ)
         if not meta:
             raise SystemExit(f"非期权成交混入 qqq_leap apply: {occ}")
-        trades.append({"date": today, "symbol": occ, "side": side, "qty": qty,
-                       "price": price, "bucket": "qqq_leap",
-                       "reason": (ctx_sells.get(occ) or ctx_buys.get(occ) or {}).get("reason",
-                                                                                    "rsi2_none")})
+        trade = {"date": today, "symbol": occ, "side": side, "qty": qty,
+                 "price": price, "bucket": "qqq_leap",
+                 "reason": f.get("reason") if a.plan_b else None}
+        if not trade["reason"]:
+            trade["reason"] = (ctx_sells.get(occ) or ctx_buys.get(occ) or {}).get("reason", "rsi2_none")
+        if a.plan_b:
+            fill_id = f.get("fill_id")
+            if not isinstance(fill_id, str) or not fill_id.strip():
+                raise SystemExit("方案 B 成交必须提供稳定的 fill_id")
+            if meta["underlying"] != "QQQ" or meta["type"] != "C" or side not in ("buy", "sell"):
+                raise SystemExit(f"无效的方案 B 成交: {occ} {side}")
+            if qty <= 0 or qty != float(f["qty"]) or not math.isfinite(price) or price <= 0:
+                raise SystemExit(f"无效的成交数量或价格: {occ}")
+            fill_details = {key: trade[key] for key in ("date", "symbol", "side", "qty", "price")}
+            if fill_id in seen:
+                if seen[fill_id] != fill_details:
+                    raise SystemExit(f"fill_id 重复且成交内容不同: {fill_id}")
+                continue
+            if led.get("updated", today) > today:
+                raise SystemExit("账本拒绝早于最近回写日期的新成交，请先对账")
+            seen[fill_id] = fill_details
+            trade["fill_id"] = fill_id
+            if side == "buy":
+                entry = ctx.get("plan_b") or {}
+                if entry.get("date") != today or entry.get("blocked") or qty != 1:
+                    raise SystemExit("开仓必须使用当日有效阶梯信号，每笔 1 张")
+                key = (entry["reset_high"], entry["rung"], today)
+                prior = led.get("plan_b_entry") or {}
+                previous = (prior.get("reset_high", 0), prior.get("rung", 0), prior.get("date", ""))
+                if key < previous or (key[:2] == previous[:2] and key[2] != previous[2]):
+                    raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
+                completed = prior.get("filled_occs", []) if key == previous else []
+                if occ in completed or price > ctx_buys[occ]["limit_price"]:
+                    raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
+                led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
+                                       "filled_occs": [*completed, occ]}
+        trades.append(trade)
         if side == "buy":
             c = ctx_buys.get(occ, {})
-            ex = load_json(a.config)["exit"] if a.config else {}
+            ex = config["exit"] if a.plan_b else (load_json(a.config)["exit"] if a.config else {})
             tp_mult = float(ex["take_profit_mult"]) if ex else None
             old = positions.get(occ)
             if old is None:
@@ -639,14 +785,29 @@ def cmd_apply(a):
                 "contracts": qty,
                 "pnl_pct": round((price / ep - 1) * 100, 2),
                 "pnl_usd": round((price - ep) * 100.0 * qty, 2),
-                "reason": (ctx_sells.get(occ) or {}).get("reason", "unknown"),
+                "reason": trade["reason"] if a.plan_b else (ctx_sells.get(occ) or {}).get("reason", "unknown"),
                 "held_trading_days": (ctx_sells.get(occ) or {}).get("held_trading_days"),
                 "entry_delta": pos.get("entry_delta"),
             })
-    led["updated"] = today
-    save_json(a.ledger, led)
-    print(json.dumps({"positions": len(positions), "trades": len(trades),
-                      "round_trips": len(rts)}, ensure_ascii=False))
+    summary = {"positions": len(positions), "trades": len(trades), "round_trips": len(rts)}
+    if a.plan_b:
+        if seen != led.get("plan_b_fills", {}):
+            led.update(updated=today, plan_b_fills=seen)
+            with NamedTemporaryFile(dir=Path(a.ledger).parent, delete=False) as tmp:
+                pending = Path(tmp.name)
+            try:
+                save_json(pending, led)
+                pending.replace(a.ledger)
+            finally:
+                pending.unlink(missing_ok=True)
+        summary.update(simulation_only=not a.plan_b_live, gtc_targets=[
+            _gtc_order(occ, pos, config["exit"]["take_profit_mult"])
+            for occ, pos in sorted(positions.items())
+        ])
+    else:
+        led["updated"] = today
+        save_json(a.ledger, led)
+    print(json.dumps(summary, ensure_ascii=False))
     return 0
 
 
@@ -658,7 +819,10 @@ def main():
     s = sub.add_parser("signal", help="产出 buys/sells/skips")
     for p in (w, s):
         p.add_argument("--config", default="strategy/qqq_leap.json")
-        p.add_argument("--ledger", default="state/qqq_leap_positions.json")
+        p.add_argument("--ledger")
+        mode = p.add_mutually_exclusive_group()
+        mode.add_argument("--plan-b", action="store_true", help="方案 B 离线模拟")
+        mode.add_argument("--plan-b-live", action="store_true", help="已在配置启用的方案 B 实盘信号")
         p.add_argument("--historicals", nargs="+", required=True)
         p.add_argument("--quotes", required=True, help="券商 get_equity_quotes 原始输出或 {SYM: price}")
         p.add_argument("--date", required=True)
@@ -672,13 +836,29 @@ def main():
                    help="已被更高优先级轨道占用的资金 (本轨道 funding_priority=1 时通常为 0)")
 
     ap2 = sub.add_parser("apply", help="按成交回写账本")
-    ap2.add_argument("--ledger", default="state/qqq_leap_positions.json")
+    ap2.add_argument("--ledger")
+    mode = ap2.add_mutually_exclusive_group()
+    mode.add_argument("--plan-b", action="store_true", help="只回写仓库外的方案 B 模拟账本")
+    mode.add_argument("--plan-b-live", action="store_true", help="已在配置启用的方案 B 实盘回写")
     ap2.add_argument("--fills", required=True)
     ap2.add_argument("--context", help="当日 signal 输出 (开仓成交必传)")
     ap2.add_argument("--config", default="strategy/qqq_leap.json")
     ap2.add_argument("--date", required=True)
 
     a = ap.parse_args()
+    if a.plan_b:
+        checkout = Path(__file__).resolve().parents[1]
+        if not a.ledger:
+            ap.error("方案 B 必须显式提供仓库外的模拟 --ledger")
+        for path in (a.ledger, getattr(a, "out", None)):
+            if path and Path(path).resolve().is_relative_to(checkout):
+                ap.error("方案 B 模拟账本和输出路径必须位于仓库外")
+        if getattr(a, "out", None) and Path(a.out).resolve() == Path(a.ledger).resolve():
+            ap.error("--out 不能覆盖模拟账本")
+    elif a.ledger is None:
+        a.ledger = "state/qqq_leap_positions.json"
+    if a.plan_b_live:
+        a.plan_b = True
     return {"window": cmd_window, "signal": cmd_signal, "apply": cmd_apply}[a.cmd](a)
 
 
