@@ -177,6 +177,12 @@ GitHub 已接受更新。入场意图按参考高点、回撤档位和期限去�
 `account_number`、`observed_at`、`plan_quote_at`、`session_date`、`regular_session`、以 OCC 为键的
 `positions`、含券商订单 `id`、`option_id` 和 `side` 的 `working_orders`、`cash`、`unleveraged_buying_power`、
 `reserved_buy_premium` 和 `order_fee_reserve`。现金和报价快照仅在临时目录使用。
+优先使用同一脚本的 `snapshot --raw <原始响应文件> --out <对账快照>` 生成快照。原始文件含
+`account_number`、`clock`、`quote`、`portfolio`、`positions`、`orders`、`instruments`。
+`clock` 是 Alpaca 交易时钟响应，其他数据来自所选 Robinhood 账户的工具响应。`positions`
+和 `orders` 是从第一页开始的全部响应页数组，不能按标的过滤未结订单，否则会漏算资金占用。
+`instruments` 是当前非零 QQQ 持仓的合约详情响应。没有 QQQ 持仓时用 `{"data":{"instruments":[]}}`。
+快照检查交易时段、报价时间、分页完整性，并从各未结借记单派生资金预留。
 
 收到 `claim` 后，先以当前 GitHub 文件 SHA 更新正式账本，再使用其中的 `broker_order`。
 提交回执或随后查到的订单交给 `--ledger <副本> reconcile --key <意图键> --receipt <回执>`。

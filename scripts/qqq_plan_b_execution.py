@@ -6,7 +6,7 @@ before using an order payload. This module does not call a broker or GitHub.
 """
 import argparse
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,6 +24,7 @@ ORDER_FIELD = {"buy": "buys", "take_profit": "gtc_targets", "protective": "sells
 WORKING = {"queued", "confirmed", "partially_filled", "pending_cancelled"}
 TERMINAL = {"filled", "cancelled", "rejected", "failed", "voided"}
 TENORS = {"dte~90", "dte~180", "dte~365"}
+USD_PER_CONTRACT_FEE_RESERVE = Decimal("1")
 
 
 def number(value):
@@ -52,8 +53,108 @@ def fresh(value, now):
         raise ValueError("snapshot or signal quote is stale")
 
 
-def position_quantity(snapshot, occ):
-    return quantity(snapshot["positions"].get(occ, 0))
+def rows_from_pages(pages, field):
+    """Require every broker page and reject repeated record identities."""
+    if not isinstance(pages, list) or not pages:
+        raise ValueError(f"missing broker {field} pages")
+    rows = []
+    for index, page in enumerate(pages):
+        data = page["data"]
+        if bool(data.get("next")) != (index < len(pages) - 1):
+            raise ValueError(f"incomplete broker {field} pagination")
+        items = data[field]
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+            raise ValueError(f"invalid broker {field} response")
+        rows.extend(items)
+    key = "id" if field == "orders" else "option_id"
+    if len({row[key] for row in rows}) != len(rows):
+        raise ValueError(f"duplicate broker {field} records")
+    return rows
+
+
+def broker_snapshot(raw, account, now):
+    """Build the execution snapshot directly from account-scoped connector replies."""
+    if raw["account_number"] != account:
+        raise ValueError("broker snapshot account mismatch")
+    clock = raw["clock"]
+    if isinstance(clock.get("result"), str):
+        clock = json.loads(clock["result"])
+    fresh(clock["timestamp"], now)
+    day = now.astimezone(EASTERN).date().isoformat()
+    if (clock["is_open"] is not True or now >= iso_time(clock["next_close"])
+            or iso_time(clock["timestamp"]).astimezone(EASTERN).date().isoformat() != day):
+        raise ValueError("market clock is outside the current regular session")
+
+    quotes = raw["quote"]["data"]["results"]
+    qqq_quotes = [q["quote"] for q in quotes if q and q["symbol"] == "QQQ"]
+    if len(qqq_quotes) != 1 or not qqq_quotes[0]:
+        raise ValueError("missing unique QQQ quote")
+    quote = qqq_quotes[0]
+    if quote["has_traded"] is not True or quote["state"] != "active" or not number(quote["last_trade_price"]):
+        raise ValueError("QQQ regular-session quote is unavailable")
+    fresh(quote["venue_last_trade_time"], now)
+
+    portfolio = raw["portfolio"]["data"]
+    power = portfolio["buying_power"]
+    if portfolio["currency"] != "USD" or not power or power["display_currency"] != "USD":
+        raise ValueError("missing USD buying power")
+    cash = Decimal(str(portfolio["cash"]))
+    unleveraged = Decimal(str(power["unleveraged_buying_power"]))
+    if not cash.is_finite() or not unleveraged.is_finite():
+        raise ValueError("invalid account amounts")
+
+    instruments = raw["instruments"]["data"]["instruments"]
+    by_id = {instrument["id"]: instrument for instrument in instruments}
+    if len(by_id) != len(instruments):
+        raise ValueError("duplicate broker option instruments")
+    holdings = {}
+    for position in rows_from_pages(raw["positions"], "positions"):
+        if position["chain_symbol"] != "QQQ" or not quantity(position["quantity"]):
+            continue
+        contract = by_id.get(position["option_id"])
+        if not contract or contract["chain_symbol"] != "QQQ" or contract["expiration_date"] != position["expiration_date"]:
+            raise ValueError("missing verified instrument for QQQ holding")
+        if contract["type"] != "call":
+            continue
+        strike = number(contract["strike_price"]) * 1000
+        if (position["type"] != "long" or number(position["trade_value_multiplier"]) != 100
+                or number(contract["trade_value_multiplier"]) != 100 or not 0 < strike < 10**8
+                or strike != strike.to_integral_value()):
+            raise ValueError("unsupported QQQ call position")
+        expiry = date.fromisoformat(contract["expiration_date"])
+        occ = f"QQQ{expiry:%y%m%d}C{int(strike):08d}"
+        if occ in holdings or any(quantity(position.get(key, 0)) for key in
+                                  ("pending_assignment_quantity", "pending_exercise_quantity", "pending_expiration_quantity")):
+            raise ValueError("QQQ holding requires broker reconciliation")
+        holdings[occ] = quantity(position["quantity"])
+
+    working, held_cash, unknown_reserve = [], Decimal("0"), False
+    for order in rows_from_pages(raw["orders"], "orders"):
+        if order["state"] in TERMINAL:
+            continue
+        if order["state"] not in WORKING:
+            raise ValueError("broker returned an unknown live order status")
+        pending = quantity(order["pending_quantity"])
+        if order["direction"] == "debit":
+            price = number(order["price"] or 0)
+            multiplier = number(order["trade_value_multiplier"] or 0)
+            if order["type"] != "limit" or not price or not multiplier:
+                unknown_reserve = True
+            else:
+                held_cash += pending * (price * multiplier + USD_PER_CONTRACT_FEE_RESERVE)
+        if order["chain_symbol"] == "QQQ":
+            if not order["legs"] or any(not leg.get("option_id") or leg["side"] not in ("buy", "sell")
+                                        for leg in order["legs"]):
+                raise ValueError("working QQQ option order has missing leg identifiers")
+            working.extend({"id": order["id"], "option_id": leg["option_id"], "side": leg["side"]}
+                           for leg in order["legs"])
+
+    return {"account_number": account, "observed_at": clock["timestamp"],
+            "plan_quote_at": quote["venue_last_trade_time"], "session_date": day, "regular_session": True,
+            "qqq_spot": quote["last_trade_price"],
+            "positions": holdings, "working_orders": working, "cash": str(max(cash, 0)),
+            "unleveraged_buying_power": str(max(unleveraged, 0)), "reserved_buy_premium": str(held_cash),
+            "order_fee_reserve": str(USD_PER_CONTRACT_FEE_RESERVE), "buy_reserve_unknown": unknown_reserve}
 
 
 def limit_at_tick(value, ticks):
@@ -79,6 +180,8 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
     day = now.astimezone(EASTERN).date().isoformat()
     if plan["date"] != day or snapshot["session_date"] != day or not snapshot["regular_session"]:
         raise ValueError("orders require a current regular market session")
+    if "qqq_spot" in snapshot and abs(number(snapshot["qqq_spot"]) - number(plan["spot"])) > Decimal("0.00005"):
+        raise ValueError("plan and execution snapshot reference different QQQ quotes")
     candidates = plan[ORDER_FIELD[role]]
     if not 0 <= index < len(candidates):
         raise ValueError("order index is out of range")
@@ -100,10 +203,12 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
         raise ValueError("positive limit price and contract quantity are required")
     intents = ledger.setdefault("plan_b_order_intents", {})
     working = [o for o in snapshot["working_orders"] if o["option_id"] == option_id]
-    pos = ledger.get("positions", {}).get(occ)
+    positions = ledger.get("positions", {})
+    logged = {symbol: quantity(position["contracts"]) for symbol, position in positions.items()}
+    if {symbol: quantity(size) for symbol, size in snapshot["positions"].items()} != logged:
+        raise ValueError("broker QQQ holdings and ledger disagree")
+    pos = positions.get(occ)
     held = quantity(pos["contracts"]) if pos else 0
-    if position_quantity(snapshot, occ) != held:
-        raise ValueError("broker position and ledger disagree")
 
     if role == "buy":
         entry = plan["plan_b"]
@@ -119,6 +224,8 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
             raise ValueError("reconcile the unresolved submission before using cash for another buy")
         if any(o["side"] == "buy" for o in working):
             raise ValueError("a buy for this contract is already working")
+        if snapshot.get("buy_reserve_unknown"):
+            raise ValueError("outstanding debit order has no known cash reserve")
         available = min(number(snapshot["cash"]), number(snapshot["unleveraged_buying_power"]))
         remaining = available - number(snapshot["reserved_buy_premium"])
         if qty * price * 100 + number(snapshot["order_fee_reserve"]) > remaining:
@@ -227,10 +334,13 @@ def reconcile(ledger, key, receipt, *, submission_response=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ledger", required=True)
+    parser.add_argument("--ledger")
     parser.add_argument("--config", default="strategy/qqq_leap.json")
     parser.add_argument("--account-config", default="strategy/config.json")
     sub = parser.add_subparsers(dest="command", required=True)
+    snapshot = sub.add_parser("snapshot")
+    snapshot.add_argument("--raw", required=True)
+    snapshot.add_argument("--out", required=True)
     prepare = sub.add_parser("claim")
     for name in ("plan", "snapshot", "instrument"):
         prepare.add_argument("--" + name, required=True)
@@ -244,6 +354,12 @@ def main():
     args.plan_b = args.plan_b_live = True
     _config(args)
     account = load_json(args.account_config)["account_number"]
+    if args.command == "snapshot":
+        data = broker_snapshot(load_json(args.raw), account, datetime.now(timezone.utc))
+        save_json(args.out, data)
+        return
+    if not args.ledger:
+        parser.error("claim and reconcile require a ledger")
     with _lock_ledger(args.ledger):
         ledger = load_json(args.ledger)
         if args.command == "claim":
