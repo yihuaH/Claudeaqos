@@ -31,9 +31,12 @@ class PlanBTests(unittest.TestCase):
         chain[self.occs[2][:-8] + "00610000"] = {"bid": 10, "ask": 10, "delta": 0.36}
         self.write(self.chain, chain)
         self.market(self.today, 98)
+        self.write(self.ledger, {"plan_b_observation": {
+            "date": self.today.isoformat(), "reset_high": 100, "baseline_rung": 0,
+        }})
 
     def write(self, path, value):
-        path.write_text(json.dumps(value))
+        path.write_text(json.dumps(value), encoding="utf-8")
 
     def market(self, day, spot, high=100, omit_high=False):
         self.today = day
@@ -50,8 +53,8 @@ class PlanBTests(unittest.TestCase):
 
     def run_cli(self, script, *args, ok=True):
         result = subprocess.run(
-            [sys.executable, "-B", f"scripts/{script}.py", *map(str, args)],
-            cwd=REPO, text=True, capture_output=True,
+            [sys.executable, "-X", "utf8", "-B", f"scripts/{script}.py", *map(str, args)],
+            cwd=REPO, encoding="utf-8", capture_output=True,
         )
         self.assertEqual(result.returncode == 0, ok, result.stderr or result.stdout)
         return result.stdout
@@ -68,7 +71,13 @@ class PlanBTests(unittest.TestCase):
         self.run_cli("daily" if driver else "qqq_leap", *args, "--quotes", self.quotes,
                      "--date", self.today, "--portfolio-value", 20000, "--buying-power", 15000,
                      "--out", self.output)
-        return json.loads(self.output.read_text())
+        return json.loads(self.output.read_text(encoding="utf-8"))
+
+    def observe(self):
+        self.run_cli("qqq_leap", "window", "--plan-b", "--record-plan-b-observation",
+                     "--ledger", self.ledger, "--historicals", self.bars, "--quotes", self.quotes,
+                     "--date", self.today, "--out", self.output)
+        return json.loads(self.output.read_text(encoding="utf-8"))
 
     def apply(self, fills, *, ok=True):
         self.write(self.fills, {"fills": fills})
@@ -82,6 +91,7 @@ class PlanBTests(unittest.TestCase):
                 "symbol": self.occs[index]}
 
     def test_daily_preview_picks_one_call_per_dte(self):
+        before = self.ledger.read_bytes()
         result = self.signal(driver=True)
         self.assertTrue(result["simulation_only"])
         self.assertNotIn("place_now", result)
@@ -89,7 +99,32 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual([b["rung"] for b in result["buys"]], ["dte~180", "dte~90", "dte~365"])
         self.assertEqual([b["occ"] for b in result["buys"]], self.occs)
         self.assertTrue(all(b["contracts"] == 1 for b in result["buys"]))
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_first_observation_does_not_backfill_crossed_rungs(self):
+        self.ledger.unlink()
+        self.market(self.today, 93)
+        result = self.signal(driver=True)
+        self.assertEqual(result["plan_b"]["blocked"], "plan_b_initial_baseline")
+        self.assertEqual(result["buys"], [])
         self.assertFalse(self.ledger.exists())
+
+        result = self.observe()
+        self.assertFalse(result["entry_signal"])
+        self.assertEqual(result["plan_b"]["consumed_rung"], 3)
+        self.assertEqual(self.signal()["buys"], [])
+        self.market(self.today, 92)
+        self.assertEqual(len(self.signal()["buys"]), 3)
+
+    def test_higher_reference_survives_rolling_window_without_fills(self):
+        self.market(self.today, 110, high=110)
+        self.assertFalse(self.observe()["entry_signal"])
+        self.market(self.today + timedelta(days=35), 106, high=108)
+        result = self.signal()
+        self.assertEqual(result["plan_b"]["rolling_high"], 108)
+        self.assertEqual(result["plan_b"]["reset_high"], 110)
+        self.assertEqual(result["plan_b"]["rung"], 1)
+        self.assertTrue(result["entry_signal"])
 
     def test_crossing_replay_rolling_window_and_reset(self):
         self.market(self.today, 93)
@@ -102,7 +137,10 @@ class PlanBTests(unittest.TestCase):
 
         day = self.today + timedelta(days=1)
         self.market(day, 83, high=90)
-        self.assertEqual(self.signal()["buys"], [])
+        result = self.signal()
+        self.assertEqual(result["plan_b"]["drawdown_pct"], 17)
+        self.assertEqual(result["plan_b"]["rung"], 8)
+        self.assertEqual(len(result["buys"]), 3)
         self.market(day, 105, high=110)
         result = self.signal()
         self.assertEqual(result["plan_b"]["consumed_rung"], 0)
@@ -145,7 +183,7 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual(result["gtc_targets"], [])
 
         day = date(2027, 5, 15)
-        ledger = json.loads(self.ledger.read_text())
+        ledger = json.loads(self.ledger.read_text(encoding="utf-8"))
         ledger["positions"][self.occs[0]]["entry_date"] = day.isoformat()
         self.write(self.ledger, ledger)
         self.market(day, 100)
@@ -160,7 +198,7 @@ class PlanBTests(unittest.TestCase):
 
     def test_live_engine_requires_explicit_configuration(self):
         path = self.root / "config.json"
-        cfg = json.loads((REPO / "strategy/qqq_leap.json").read_text())
+        cfg = json.loads((REPO / "strategy/qqq_leap.json").read_text(encoding="utf-8"))
         cfg.pop("plan_b_live", None)
         args = ("signal", "--plan-b-live", "--ledger", self.ledger, "--config", path,
                 "--historicals", self.bars, "--quotes", self.quotes, "--chain", self.chain,
@@ -171,7 +209,7 @@ class PlanBTests(unittest.TestCase):
         cfg["plan_b_live"] = True
         self.write(path, cfg)
         self.run_cli("qqq_leap", *args)
-        result = json.loads(self.output.read_text())
+        result = json.loads(self.output.read_text(encoding="utf-8"))
         self.assertFalse(result["simulation_only"])
         self.assertEqual(len(result["buys"]), 3)
         self.write(self.fills, {"fills": [self.buy()]})

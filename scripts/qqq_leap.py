@@ -16,16 +16,21 @@ strategy/proposals/qqq-leap-call.md §7/§12.6/§15/§16/§17/§18)。
    2026-10-19 实测确认)。与正股"当日决策价必须走券商"同一条纪律。
 """
 import argparse
-import fcntl
 import hashlib
 import json
 import math
 import os
 import sys
+from contextlib import contextmanager
 from datetime import date as _date
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 from tempfile import NamedTemporaryFile, gettempdir
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from signals import load_json, save_json, parse_historicals, parse_quotes  # noqa: E402
@@ -54,8 +59,12 @@ def _config(a):
 
 
 def _plan_b_entry(a, led, price):
-    """按日线高价算回撤，以最近一次成交消耗的档位为准。"""
+    """从已保存的参考高点计算回撤，已初始化或成交的档位不补发。"""
     prior = led.get("plan_b_entry") or {}
+    observed = led.get("plan_b_observation") or {}
+    last_date = max(prior.get("date", ""), observed.get("date", ""))
+    if last_date > a.date:
+        return {"blocked": "plan_b_observation_after_requested_date"}
     highs = {}
     for path in a.historicals:
         for row in load_json(path)["data"]["results"]:
@@ -78,20 +87,26 @@ def _plan_b_entry(a, led, price):
     ):
         return {"blocked": "plan_b_invalid_price"}
     rolling_high = max(highs[day] for day in recent)
-    watermark = Decimal(str(prior.get("reset_high", rolling_high)))
-    # 旧高点滚出 20 日窗口不会重置。日线中高于上一轮高点的新高才会重置。
+    watermark = max(Decimal(str(state.get("reset_high", 0))) for state in (prior, observed))
     new_high = max(
-        (highs[day] for day in days if day >= prior.get("date", a.date)
+        (highs[day] for day in days if last_date and day >= last_date
          and highs[day] is not None and highs[day].is_finite()),
         default=rolling_high,
     )
     reset_high = max(watermark, rolling_high, new_high)
-    consumed = 0 if reset_high > watermark else prior.get("rung", 0)
-    drawdown = (rolling_high - spot) * 100 / rolling_high
+    drawdown = (reset_high - spot) * 100 / reset_high
     rung = max(0, int(drawdown // 2))
+    baseline = observed.get("baseline_rung", 0) if observed.get("reset_high") == float(reset_high) else 0
+    filled_rung = prior.get("rung", 0) if prior.get("reset_high") == float(reset_high) else 0
+    if not watermark:
+        baseline = rung
+    consumed = max(baseline, filled_rung)
     out = {"date": a.date, "rolling_high": float(rolling_high), "reset_high": float(reset_high),
-           "drawdown_pct": float(round(drawdown, 6)), "rung": rung, "consumed_rung": consumed}
-    if not rung or rung <= consumed:
+           "drawdown_pct": float(round(drawdown, 6)), "rung": rung, "consumed_rung": consumed,
+           "baseline_rung": baseline}
+    if not watermark:
+        out["blocked"] = "plan_b_initial_baseline"
+    elif not rung or rung <= consumed:
         out["blocked"] = "plan_b_rung_not_new"
     return out
 
@@ -242,12 +257,24 @@ def _spread_pct(q):
 
 # ---------- window ----------
 def cmd_window(a):
+    if a.record_plan_b_observation:
+        with _lock_ledger(a.ledger):
+            return _window(a)
+    return _window(a)
+
+
+def _window(a):
     cfg = _config(a)
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
     u = cfg.get("underlying", UNDERLYING_DEFAULT)
     d = _derive(cfg, a.historicals, a.quotes, u, a.date)
     if a.plan_b:
-        d["plan_b"] = _plan_b_entry(a, led, d["price"])
+        entry = d["plan_b"] = _plan_b_entry(a, led, d["price"])
+        if a.record_plan_b_observation and not led.get("halted") and "reset_high" in entry:
+            observed = {k: entry[k] for k in ("date", "reset_high", "baseline_rung")}
+            if observed != led.get("plan_b_observation"):
+                led["plan_b_observation"] = observed
+                _save_ledger(a.ledger, led)
     sig_ok, why = _entry_signal(cfg, d)
 
     cc = cfg["contract"]
@@ -632,13 +659,33 @@ def cmd_signal(a):
 
 
 # ---------- apply ----------
+@contextmanager
+def _lock_ledger(path):
+    ledger_key = hashlib.sha256(os.fsencode(os.path.normcase(Path(path).resolve()))).hexdigest()
+    lock_path = Path(gettempdir()) / f"qqq-leap-{ledger_key}.lock"
+    with lock_path.open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _save_ledger(path, ledger):
+    with NamedTemporaryFile(dir=Path(path).parent, delete=False) as tmp:
+        pending = Path(tmp.name)
+    try:
+        save_json(pending, ledger)
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def cmd_apply(a):
     if not a.plan_b:
         return _apply_fills(a)
-    ledger_key = hashlib.sha256(os.fsencode(Path(a.ledger).resolve())).hexdigest()
-    lock_path = Path(gettempdir()) / f"qqq-leap-{ledger_key}.lock"
-    with lock_path.open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with _lock_ledger(a.ledger):
         return _apply_fills(a)
 
 
@@ -793,13 +840,7 @@ def _apply_fills(a):
     if a.plan_b:
         if seen != led.get("plan_b_fills", {}):
             led.update(updated=today, plan_b_fills=seen)
-            with NamedTemporaryFile(dir=Path(a.ledger).parent, delete=False) as tmp:
-                pending = Path(tmp.name)
-            try:
-                save_json(pending, led)
-                pending.replace(a.ledger)
-            finally:
-                pending.unlink(missing_ok=True)
+            _save_ledger(a.ledger, led)
         summary.update(simulation_only=not a.plan_b_live, gtc_targets=[
             _gtc_order(occ, pos, config["exit"]["take_profit_mult"])
             for occ, pos in sorted(positions.items())
@@ -816,6 +857,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     w = sub.add_parser("window", help="判信号 + 告诉会话该取哪些合约报价")
+    w.add_argument("--record-plan-b-observation", action="store_true", help="保存方案 B 参考高点和初始档位")
     s = sub.add_parser("signal", help="产出 buys/sells/skips")
     for p in (w, s):
         p.add_argument("--config", default="strategy/qqq_leap.json")
@@ -846,6 +888,8 @@ def main():
     ap2.add_argument("--date", required=True)
 
     a = ap.parse_args()
+    if getattr(a, "record_plan_b_observation", False) and not (a.plan_b or a.plan_b_live):
+        ap.error("保存方案 B 高点需要 --plan-b 或 --plan-b-live")
     if a.plan_b:
         checkout = Path(__file__).resolve().parents[1]
         if not a.ledger:

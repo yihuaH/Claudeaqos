@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 from datetime import date as _date, datetime, timedelta, timezone
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
@@ -36,7 +37,7 @@ PY = sys.executable
 
 def load(path, default=None):
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         if default is not None:
@@ -45,7 +46,7 @@ def load(path, default=None):
 
 
 def save(path, obj):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
@@ -573,7 +574,8 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
     base = ["--config", f"strategy/{cfg_name}", "--ledger", led_path,
             "--historicals", f"{W}/bars.json", "--quotes", f"{W}/quotes.json",
             "--date", a.date] + mode
-    out = R.run(["scripts/qqq_leap.py", "window"] + base + ["--out", f"{W}/{key}_window.json"],
+    observe = ["--record-plan-b-observation"] if plan_b_live and not a.plan_only else []
+    out = R.run(["scripts/qqq_leap.py", "window"] + base + observe + ["--out", f"{W}/{key}_window.json"],
                 f"{key}.window", critical=False)
     if out is None:
         plan[key] = {"error": "window 失败, 见 anomalies; 本轨道今日不出单"}
@@ -635,7 +637,7 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
         ql["resolved"] = "signal_failed"
         plan[key] = ql
         return
-    o = load(leap_ctx if leap_ctx.startswith("/") else f"{REPO}/{leap_ctx}", {})
+    o = load(os.path.join(REPO, leap_ctx), {})
     # 独立订单桶: 与周call 不共用 —— 两条轨道的 apply 引擎与账本都不同 (§7.3 同理)
     plan["place_now"][f"{key}_option_sells"] = o.get("sells", [])
     plan["place_now"][f"{key}_option_buys"] = o.get("buys", [])
@@ -988,7 +990,7 @@ def main():
             p.error("方案 B 需要 --plan-only、--qqq-plan-b-ledger、--qqq-plan-b-bars 和 --quotes")
         workdir = os.path.abspath(a.workdir)
         out = os.path.abspath(a.out or os.path.join(workdir, "qqq_plan_b.json"))
-        if os.path.commonpath((os.path.realpath(out), REPO)) == REPO:
+        if Path(out).resolve().is_relative_to(REPO):
             p.error("方案 B 输出必须位于仓库外")
         os.makedirs(workdir, exist_ok=True)
         mode = "signal" if a.leap_chain else "window"
