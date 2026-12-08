@@ -101,3 +101,28 @@ source provenance and adjusted/unadjusted consistency; code cannot prove truth
 of a supplied source label. Tests use synthetic dates, not an exchange calendar.
 Do not seed live state from cached conversation market values without fresh data.
 No production readiness or profitable strategy claim is made.
+
+CONTINUATION — 2026-12-08
+User ended permission verification. Prior chat records confirm a real test
+order was accepted and then cancelled with zero fills. Background unattended
+submission is recorded as USER-CONFIRMED successful, not independently rerun.
+The earlier UNVERIFIED verification status above is superseded by this note.
+This does not activate V2 or change strategy authorization/configuration.
+
+Added scripts/qqq_v2_outbox.py and tests/test_qqq_v2_outbox.py.
+The new SQLite intent journal stores immutable engine-order payloads with stable
+UUID ref_ids, isolates the allowed account, atomically claims each intent once,
+and preserves uncertain submitting state after crashes for broker reconciliation.
+Broker execution IDs deduplicate executions; conflicting payloads roll back the
+whole transaction. Terminal states cannot regress. Different drawdown tiers
+can intentionally have distinct orders for the same OCC.
+Local unittest discovery: 24 tests pass (16 existing + 8 new). Diff check passes.
+No historical ledger, prior journal, live config or authorization modified.
+
+Still required: signal-to-intent adapter, per-order funds reservation and fresh
+risk recheck, broker execution adapter, execution-to-JSON-ledger atomic apply,
+daily.py/playbook wiring, market-data/session validation and reporting.
+The outbox has NO broker calls and is not used by daily.py yet. Its execution
+journal alone does not make original qqq_leap.py apply replay-safe. Uncertain
+submissions must be reconciled before any attempt to submit another order.
+Historical option return backtest still needs genuine dated quote/Greek data.
