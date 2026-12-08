@@ -512,6 +512,11 @@
     }
   ],
   "skip_log": [],
+  "plan_b_observation": {
+    "date": "2026-12-08",
+    "reset_high": 695.57,
+    "baseline_rung": 3
+  },
   "updated": "2026-11-27",
   "_note": "QQQ LEAP call 轨道账本 (实盘)。引擎 scripts/qqq_leap.py, 参数 strategy/qqq_leap.json。round_trips/skip_log 是摩擦与战绩数据, 勿删。会话不得手工改仓位数据 (CLAUDE.md)。"
 }

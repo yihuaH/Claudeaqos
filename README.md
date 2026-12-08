@@ -121,6 +121,66 @@
   - `FRED_API_KEY` — FRED API
 - 注入位置: **Claude Code 云会话** (本系统运行处) → claude.ai/code → 该环境的设置 → Environment variables。
 
+## QQQ V2 方案 B
+
+方案 B 用前 20 个完整交易日的最高价初始化参考高点，并记录首次观察时已达到的回撤档位。
+首次观察只建立基准，随后以当日券商报价相对参考高点每回撤 2% 为一档，跨过多档时只选
+最深的新档。只有日线创更高点才上调参考高点并重置档位。某档至少成交一张才消耗该档，
+允许同一信号的其余期限成交。
+
+每次信号的三张单分别以 90、180、365 日为期限目标，Delta 目标 0.30，允许范围 [0.25, 0.35]。
+保留原有到期带、点差阈值和资金优先级（180 → 90 → 365）。资金不足时逐单整张跳过。
+
+### 离线验证
+
+```sh
+python3 -B -m unittest discover -s tests -v
+python3 -B scripts/daily.py --plan-only \
+  --qqq-plan-b-ledger /tmp/qqq-sim-ledger.json \
+  --qqq-plan-b-bars /tmp/qqq-bars.json --quotes /tmp/qqq-quotes.json \
+  --leap-chain /tmp/qqq-chain.json --workdir /tmp/qqq-plan-b \
+  --date 2026-12-07 --portfolio-value 20000 --buying-power 15000 --cash 10000
+```
+
+日线沿用 `integrations.py bars` JSON 结构，须含 `high`。省略 `--leap-chain` 只计算取数窗口。
+输出 `qqq_plan_b.json` 标记为模拟。模拟回写使用 `qqq_leap.py apply --plan-b`，账本须在仓库外。
+要跨次测试基准恢复，可用 `qqq_leap.py window --plan-b --record-plan-b-observation` 在同一本
+模拟账本记录参考高点和首次档位。`daily.py --plan-only` 只读账本。
+
+### 实盘接入
+
+在运行 Routine 的宿主连接 Robinhood `cash_printer`。先用只读能力验证 `get_accounts`、
+`get_portfolio`、`get_option_positions`、`get_option_orders` 和含 Delta 的期权报价。
+核对账户、现金、逐 OCC 持仓张数及未完成的 GTC，再验证 Alpaca 的 QQQ 日线含最近 20 个完整交易日的
+`high`。如有未对齐的持仓或成交，先沿用现有对账流程处理。
+
+通过上述核对后，在 `strategy/qqq_leap.json` 明确设置 `plan_b_live: true`，由 `daily.py` 将
+QQQ 阶段切换到方案 B。驱动器继续提供资金占用和回写命令。开仓要求提供实时 `--cash`。
+正常运行时 `window` 会将参考高点及首次档位保存到现有账本的 `plan_b_observation`，下次
+运行须恢复同一账本。首次切换时核对该字段和日志中的 `plan_b_initial_baseline`。
+时间止损仍为 20 个交易日，到期保护仍为剩余 30 个日历日。启用该入口会改变现有 Routine
+下一次交易计算，应先核对宿主使用的提交和执行流程。
+
+方案 B 使用 `Main` 上的 `state/qqq_leap_positions.json`。每轮以远端最新账本为准。仅从实际
+执行订阅的任务提交券商订单。提交前，先在同一本账本保存本次意图及固定的 `ref_id`，并确认
+GitHub 已接受更新。入场意图按参考高点、回撤档位和期限去重。用当前文件 SHA 更新，或从当前
+`Main` 提交并正常快进推送。若并发更新或无法确认保存成功，先重新读取并对账，当轮不发新单。
+公开账本只记录策略状态、订单意图、必要的券商订单标识及成交，不写账户凭据、账户号或现金余额。
+
+若订单提交结果不明，保留原意图及 `ref_id`，先查券商订单和成交。出现相同合约、相同方向的
+存续订单时先核实。无法确认状态时停止该合约的新增操作。成交回写及 GTC 更新均以券商确认的
+状态为准。
+
+实盘回写使用 `qqq_leap.py apply --plan-b-live`。开仓成交使用当日信号上下文，每笔成交须带有
+可重复取得的 `fill_id`。使用券商成交唯一标识，不能每次对账重新生成 ID。GTC 成交按实际价格
+回写并记录 `reason: take_profit`。同一 OCC 多张仍沿用整仓平仓约定，发生部分卖出时暂停该合约的新操作并对账。
+
+`gtc_targets` 表示目标挂单。成交回写后，按实际成交价（同一 OCC 合并时按加权均价）
+乘 1.30，再向上取整到分，为对应数量维护常规交易时段的限价 GTC。每个窗口先核对券商挂单和
+成交，避免重复挂单。保护性出场标记 `requires_gtc_reconciliation` 时，先处理已成交记录，并确认
+原 GTC 已解除占用及当前可平数量，再处理剩余仓位。若保护性卖单未成交，按最新仓位恢复止盈 GTC。
+订单管理由已认证的券商会话执行，Python 引擎负责计算和回写。
+
 ## 风险声明
 
 历史规律不保证未来收益, 本系统可能亏损。这是用户自有账户上的自动化工具, 不构成投资建议。
