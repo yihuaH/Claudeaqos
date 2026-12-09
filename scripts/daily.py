@@ -220,9 +220,9 @@ PENDING_TEMPLATES = {
     # 盘中每小时窗口 (2026-12-09 用户「按H7实施」): 只有 QQQ LEAP 在跑, 不产出股票 pending;
     # 仅为 fail-safe 留一个当日口径, 避免回落到「次日」模板。
     "intraday": {
-        "valid_until": "当日 15:40 ET (盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算, 不顺延)",
-        "order_valid_until": "same_session_1540_et",
-        "exec_window_et": "产出时刻 → 当日 15:40",
+        "valid_until": "当日收盘前 30 分钟 (常规日 15:30 ET; 盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算, 不顺延)",
+        "order_valid_until": "same_session_close_minus_30m",
+        "exec_window_et": "产出时刻 → 当日收盘前 30 分钟",
         "exec_day": "same_day",
         "funding_note": "执行时取实时 min(buying_power, cash), 超出整单跳过不缩量",
     },
@@ -254,11 +254,11 @@ OPTION_PENDING_TEMPLATES = {
         "spread_note": "15:45 后不得下单 —— 收盘前 15 分钟点差极端 (4D 既有纪律)。"
                        "窗口内未成交 → 次日主跑以新数据重评, 绝不追价 (红线2)",
     },
-    # 盘中每小时窗口产出 (2026-12-09 H7): 当日有效, 15:40 收口 (首尾 20 分钟不跑, 用户指示)
+    # 盘中每小时窗口产出 (2026-12-09 H7): 当日有效, 收盘前 30 分钟收口 (首尾各 30 分钟不跑, 用户指示)
     "intraday": {
-        "valid_until": "当日 15:40 ET (盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算)",
-        "order_valid_until": "same_session_1540_et",
-        "exec_window_et": "产出时刻 → 当日 15:40",
+        "valid_until": "当日收盘前 30 分钟 (常规日 15:30 ET; 盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算)",
+        "order_valid_until": "same_session_close_minus_30m",
+        "exec_window_et": "产出时刻 → 当日收盘前 30 分钟",
         "exec_day": "same_day",
         "channel_note": "仅当 place 被平台拦截时才写 pending (红线9 fail-safe), 正常自动下单",
         "spread_note": "开盘后 20 分钟与收盘前 20 分钟不下单 (用户 2026-12-09); 未成交撤单不追价",
@@ -394,7 +394,7 @@ def phase_preflight(a, R, plan):
             "而出场/止损卖单全自动。查明并补跑 position_check.py 后再交易 (红线6)")
 
 
-INTRADAY_EDGE_MIN = 20   # 用户 2026-12-09「前后20分钟不跑」: 开盘后 / 收盘前各 20 分钟不跑盘中窗口
+INTRADAY_EDGE_MIN = 30   # 用户 2026-12-09: 先定「前后20分钟不跑」, 同日改为前后各 30 分钟 (以便单任务 10:02..15:02 覆盖)
 
 
 def intraday_market_gate(a, plan):
@@ -1053,7 +1053,7 @@ def main():
                         "wrapup = 收盘后收尾 (纸面轨道 + 行情核对); 若当日 preclose 未成功完成, "
                         "wrapup **自动回退跑完整主跑** (fail-safe, 次日 pending); "
                         "full = 原收盘后单跑 (缺省, 未启用收盘前时的行为); "
-                        "intraday = 盘中每小时窗口 (2026-12-09 H7: 09:50..14:50 + 15:40 ET), "
+                        "intraday = 盘中每小时窗口 (2026-12-09: 10:02..15:02 ET, 首尾各 30 分钟不跑), "
                         "只跑 QQQ LEAP, 只需 QQQ 一只券商实时报价, 不设当日幂等闸, "
                         "并写 preclose 标记使 wrapup 不回退")
     a = p.parse_args()

@@ -275,13 +275,13 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 
 | 任务 | cron | 说明 |
 |---|---|---|
-| QQQ 盘中每小时 (6 次) | `CRON_TZ=America/New_York 50 9-14 * * 1-5` | 09:50 10:50 11:50 12:50 13:50 14:50 |
+| QQQ 盘中每小时 (6 次, 唯一盘中任务) | `CRON_TZ=America/New_York 2 10-15 * * 1-5` | 10:02 11:02 12:02 13:02 14:02 15:02 (2026-12-09 同日由 `50 9-14` 改来; 开市时间闸改为首尾各 30 分钟) |
 
 🕐 **开市时间闸** (用户「定时任务参考一下开市时间」): cron 不认休市日/半日市, 故 `daily.py --phase intraday`
 自己按 Alpaca 交易日历只在 [开盘+20, 收盘−20] 放行 —— 休市日全部静默; 半日市 (13:00 收盘) 只跑到 11:50。
 收口窗从回测的 15:40 提前到 **15:32 触发**: 会话从唤醒到跑 daily.py 要几分钟, 15:40 触发会被闸自己挡掉。
-| QQQ 盘中收口窗 | `CRON_TZ=America/New_York 32 15 * * 1-5` | 15:32 触发, 留 ~8 分钟取数/下单, 决策点落在 15:40 闸限之前 (闸限 = 收盘−20 分) |
-| 晨间核查 | `CRON_TZ=America/New_York 45 10 * * 1-5` | 原文沿用 ② |
+| ~~QQQ 盘中收口窗~~ ⏸ 停用 | `CRON_TZ=America/New_York 32 15 * * 1-5` | 15:32 触发, 留 ~8 分钟取数/下单, 决策点落在 15:40 闸限之前 (闸限 = 收盘−20 分) |
+| ~~晨间核查~~ ⏸ 停用 (用户 2026-12-09) | `CRON_TZ=America/New_York 45 10 * * 1-5` | 原文沿用 ② |
 | 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 |
 
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
@@ -290,9 +290,9 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 ### 盘中每小时唤醒词 (两条任务同一正文)
 
 ```
-Claudeaqos · QQQ 方案 B 盘中窗口 (H7: 09:50..14:50 每小时 + 15:32 触发的收口窗; 2026-12-09 用户批准, 自动下单)。
+Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务; 2026-12-09 用户批准, 自动下单)。
 仓库 > 唤醒词: 规则以 CLAUDE.md 硬性红线 + README「QQQ V2 方案 B」为准。若会话处于 plan mode: 只读核实后 ExitPlanMode 请批准并报告延迟。
-0) cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main。开市时间以 daily.py 的开市时间闸为准 (Alpaca 交易日历, 开盘后/收盘前各 20 分钟不跑, 自动处理休市日与半日市): plan.json 的 stopped 以「盘中开市时间闸」开头 → 静默结束, 不发报告。
+0) cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main。开市时间以 daily.py 的开市时间闸为准 (Alpaca 交易日历, 开盘后/收盘前各 30 分钟不跑, 自动处理休市日与半日市): plan.json 的 stopped 以「盘中开市时间闸」开头 → 静默结束, 不发报告。
 1) 必须有 Robinhood 工具 (mcp__Robinhood_MCP__* 或 mcp__cash_printer__*), 缺 → 不交易, 通知用户后结束。账户只用 802095265。
 2) 只读取数: get_portfolio、get_option_positions nonzero=true、get_option_orders state_group=open (另查 state=filled 且 updated_at_gte=今天, 勿用 created_at_gte 找 GTC 成交)、get_equity_positions、get_equity_quotes ["QQQ"]。与 state/qqq_leap_positions.json 逐张比对; GTC 已成交 → 用券商稳定成交 ID 按 qqq_leap.py apply --plan-b-live 回写。无法解释的不一致 → 停手、写 journal、通知 (红线6)。
 3) 报价存 <sp>/q.json ({"QQQ": last_trade_price}), 券商正股持仓映射存 <sp>/pos.json, 然后跑:

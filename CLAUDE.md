@@ -79,13 +79,15 @@
 
 | 时刻 (ET) | 窗口 | 干什么 | Routine |
 |---|---|---|---|
-| 10:45 | 晨间核查 | 残单回收 + **T+1 官方收盘核对** (券商 T 日收盘次日才发布); 只有昨日走了 4B-failsafe 留下 pending 才需用户「执行」, 正常日无事静默 | `trig_011AZ6tWBmtvndUzptFnGPSF` |
-| **09:50 · 10:50 · 11:50 · 12:50 · 13:50 · 14:50** | **QQQ 盘中每小时** | `daily.py --phase intraday`: 只跑 QQQ LEAP 方案 B; 有新档即自动下单 (红线9), 无事静默。**开市时间闸**按 Alpaca 交易日历只在 [开盘+20分, 收盘−20分] 放行 (休市日/半日市自动处理) | `trig_01SFBFvgRDs13BsaAsLonnZx` |
-| **15:32** | **QQQ 盘中收口窗** | 同上; 15:32 触发让决策点落在 15:40 闸限前 (回测 H7 用的是 15:40) | `trig_018HLCFwY6FvWGp13RVW5fgP` |
+| ~~10:45~~ | ~~晨间核查~~ | ⏸ **停用 2026-12-09** (用户「晨间核查也停用」): 对账已由每个盘中窗口完成 | `trig_011AZ6tWBmtvndUzptFnGPSF` (enabled=false) |
+| **10:02 · 11:02 · 12:02 · 13:02 · 14:02 · 15:02** | **QQQ 盘中每小时 (唯一盘中任务)** | `daily.py --phase intraday`: 只跑 QQQ LEAP 方案 B; 有新档即自动下单 (红线9), 无事静默。**开市时间闸**按 Alpaca 交易日历只在 [开盘+30分, 收盘−30分] 放行 (休市日/半日市自动处理; 半日市只跑 10:02-12:02) | `trig_01SFBFvgRDs13BsaAsLonnZx` |
+| ~~15:32~~ | ~~QQQ 盘中收口窗~~ | ⏸ 停用 2026-12-09 (改为前后各 30 分钟后单任务即可覆盖) | `trig_018HLCFwY6FvWGp13RVW5fgP` (enabled=false) |
 | ~~13:00 周一~~ | ~~周度股票池刷新~~ | 🔴 **已停用 2026-11-05** (`enabled=false`) —— `universe.json` 的唯一消费者 `signals.py` 已退役, 该任务纯空转 | `trig_01PvM5Mj89pokXgPwkMECZrd` |
 | ~~15:20~~ | ~~收盘前主跑~~ | 🔴 **退役 2026-12-09** (用户「原有主跑不要了」), 由盘中窗口替代; 盘中窗口写 `state/preclose_status.json` (phase=intraday) 使 wrapup 不退化 | ~~`trig_01PqeuvMEsyXbTKJQ7njyVcR`~~ (已查不到) |
 | 17:50 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口); 2026-12-09 用户改 17:45→17:50 | `trig_012a13MY819ZafkU6PsbESTM` |
 
+🕐 **同日两次调整**: 先定 H7 (09:50..14:50 + 15:32, 首尾 20 分钟) → 用户改为**首尾各 30 分钟 + 单一任务 10:02..15:02**
+(回测 16.7 信号/年 vs H7 17.4, 每张均值 +25.2% vs +25.4%, 噪声级)。
 📈 **为什么改成盘中每小时** (回测 `strategy/proposals/qqq-planb-intraday-vs-daily.py`, `journal/2026-12-09-planb-intraday-backtest.md`):
 每张合约期望与每日一次持平 (±0.7pp 噪声级), 信号 +18% (多抓「盘中跌破、收盘前收回」的档), 同档入场价贵 0.31%,
 资金冲突更多 (已有 ≥2 批在手时出信号: 24/154 → 46/187)。⚠️ 时间止损/DTE 兜底改在当日**第一个盘中窗口**执行 (原 15:20)。
@@ -97,11 +99,10 @@
 
 | 任务 | 现行 cron |
 |---|---|
-| 晨间核查 | `CRON_TZ=America/New_York 45 10 * * 1-5` |
+| ~~晨间核查~~ (停用 2026-12-09) | `CRON_TZ=America/New_York 45 10 * * 1-5` |
 | 周度股票池刷新 | `CRON_TZ=America/New_York 0 13 * * 1` |
 | ~~收盘前主跑~~ (退役 2026-12-09) | ~~`CRON_TZ=America/New_York 20 15 * * 1-5`~~ |
-| QQQ 盘中每小时 | `CRON_TZ=America/New_York 50 9-14 * * 1-5` |
-| QQQ 盘中收口窗 | `CRON_TZ=America/New_York 32 15 * * 1-5` |
+| QQQ 盘中每小时 | `CRON_TZ=America/New_York 2 10-15 * * 1-5` (用 :02 不用 :00 —— 平台会把整点每小时任务改锚到创建分钟) |
 | 收盘后 wrapup | `CRON_TZ=America/New_York 50 17 * * 1-5` (2026-12-09 改 17:50) |
 
 从此 ET 时刻全年固定, 春秋两次切换都不再漂。
