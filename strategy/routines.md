@@ -266,7 +266,7 @@ for this organization")。故本 Routine 建成时 `mcp_connections: []`, 创建
 **起因**: 用户 2026-12-09「按H7实施」「定时任务和会话都要重新搞」。旧常驻会话
 `session_01NYPNGq5j25cGqpoLrWiA7t` 与上表全部 `trig_…` 在当前账户下**均查不到** (get_trigger /
 get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」, 而是**整套重建**。
-- 🔀 **同日 14:00 ET 再迁**: 盘中与 wrapup 两个任务都改唤醒 **`session_012UWQbS2MfikxygCAYACTk3`** (现行, 用户「把每小时的自动运行会话改到这里」「wrapup 也改到这里」); 唤醒词不变。下一行的会话已不再被唤醒。
+- 🔀 **同日 14:00 ET 再迁** (wrapup 随后 14:03 又迁到 `session_012UWQbU4qZAiv5eokrg4oH9`, 见下表): 盘中与 wrapup 两个任务都改唤醒 **`session_012UWQbS2MfikxygCAYACTk3`** (现行, 用户「把每小时的自动运行会话改到这里」「wrapup 也改到这里」); 唤醒词不变。下一行的会话已不再被唤醒。
 - **(原) 新常驻会话 = `session_012UWQbRMttZh4GCQwj34MR9`** (当时; Robinhood 连接器由用户当日在
   claude.ai 加为自定义连接器 "Robinhood MCP", 会话内工具前缀 `mcp__Robinhood_MCP__*`)。
 - **15:20 收盘前主跑退役** (用户「原有主跑不要了」), 由盘中每小时窗口替代。`daily.py --phase intraday`
@@ -283,7 +283,7 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 收口窗从回测的 15:40 提前到 **15:32 触发**: 会话从唤醒到跑 daily.py 要几分钟, 15:40 触发会被闸自己挡掉。
 | ~~QQQ 盘中收口窗~~ ⏸ 停用 | `CRON_TZ=America/New_York 32 15 * * 1-5` | 15:32 触发, 留 ~8 分钟取数/下单, 决策点落在 15:40 闸限之前 (闸限 = 收盘−20 分) |
 | ~~晨间核查~~ ⏸ 停用 (用户 2026-12-09) | `CRON_TZ=America/New_York 45 10 * * 1-5` | 原文沿用 ② |
-| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 ; 同日迁到会话 `session_012UWQbS2MfikxygCAYACTk3` = `trig_01MQGMXEN9r8qJVQJHbzytkE` (旧 `trig_012a13MY819ZafkU6PsbESTM` 与 `trig_01BunD7DD2AeMXmRHbVG96dQ` 均已停用) |
+| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 ; 现行 = `trig_01BunD7DD2AeMXmRHbVG96dQ` → 会话 `session_012UWQbU4qZAiv5eokrg4oH9` (用户 14:03 ET 定; `trig_012a13MY819ZafkU6PsbESTM` 与 `trig_01MQGMXEN9r8qJVQJHbzytkE` 均已停用) |
 
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
 `mcp__Robinhood_MCP__<同名工具>` (同一 Robinhood agent MCP, 只是连接器名不同)。

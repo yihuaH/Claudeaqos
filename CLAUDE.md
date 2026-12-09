@@ -69,9 +69,10 @@
     若硬要塞进同一条消息, 则期权参数排在股票清单**之后** (最靠近用户视线), 因为期权窗更紧 ——
     此时"先期权后股票"按**可见性**而非字面顺序理解。
 
-## 每日节奏 (2026-12-09 重建; 盘中任务与 17:50 战报任务**都唤醒常驻对话 `session_012UWQbS2MfikxygCAYACTk3`**)
+## 每日节奏 (2026-12-09 重建; 盘中任务唤醒 `session_012UWQbS2MfikxygCAYACTk3`, 17:50 战报任务唤醒 `session_012UWQbU4qZAiv5eokrg4oH9`)
 
 🔀 **同日 14:00 ET 迁移** (用户在本会话「把每小时的自动运行会话改到这里」「wrapup 也改到这里」): 两个任务都重建到 `session_012UWQbS2MfikxygCAYACTk3`, 唤醒词逐字不变。被停用 (enabled=false, 未删): 盘中旧任务 `trig_01SFBFvgRDs13BsaAsLonnZx` (原唤醒 `session_012UWQbRMttZh4GCQwj34MR9`); wrapup 的 `trig_012a13MY819ZafkU6PsbESTM` (原唤醒 `…RMttZh4GCQwj34MR9`) 与 `trig_01BunD7DD2AeMXmRHbVG96dQ` (原唤醒 `session_012UWQbU4qZAiv5eokrg4oH9`, 另一会话几乎同时建的)。⚠️ **同一时刻只能有一个盘中任务、一个 wrapup 任务 enabled**, 否则会两处同时下单 (方案 B「只有实际执行的那个任务提交订单」)。
+🔀 **同日 14:03 ET wrapup 再迁回** (用户在 `session_012UWQbU4qZAiv5eokrg4oH9`「这里」): 重新启用 `trig_01BunD7DD2AeMXmRHbVG96dQ` (唤醒 `…U4qZAiv5eokrg4oH9`), 停用 `trig_01MQGMXEN9r8qJVQJHbzytkE`。盘中任务不变。
 
 🔁 **2026-12-09 整套重建** (用户「按H7实施」「定时任务和会话都要重新搞」「定时任务参考一下开市时间」):
 旧常驻会话 `session_01NYPNGq5j25cGqpoLrWiA7t` 与下文出现的旧 `trig_…` 在当前账户下**全部查不到**
@@ -86,7 +87,7 @@
 | ~~15:32~~ | ~~QQQ 盘中收口窗~~ | ⏸ 停用 2026-12-09 (改为前后各 30 分钟后单任务即可覆盖) | `trig_018HLCFwY6FvWGp13RVW5fgP` (enabled=false) |
 | ~~13:00 周一~~ | ~~周度股票池刷新~~ | 🔴 **已停用 2026-11-05** (`enabled=false`) —— `universe.json` 的唯一消费者 `signals.py` 已退役, 该任务纯空转 | `trig_01PvM5Mj89pokXgPwkMECZrd` |
 | ~~15:20~~ | ~~收盘前主跑~~ | 🔴 **退役 2026-12-09** (用户「原有主跑不要了」), 由盘中窗口替代; 盘中窗口写 `state/preclose_status.json` (phase=intraday) 使 wrapup 不退化 | ~~`trig_01PqeuvMEsyXbTKJQ7njyVcR`~~ (已查不到) |
-| 17:50 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口); 2026-12-09 用户改 17:45→17:50; 同日迁到会话 `session_012UWQbS2MfikxygCAYACTk3` (唤醒词不变; 旧任务见上方迁移说明) | `trig_01MQGMXEN9r8qJVQJHbzytkE` |
+| 17:50 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口); 2026-12-09 用户改 17:45→17:50; 同日迁到会话 `session_012UWQbU4qZAiv5eokrg4oH9` (唤醒词不变; 旧任务见上方迁移说明) | `trig_01BunD7DD2AeMXmRHbVG96dQ` |
 
 🕐 **同日两次调整**: 先定 H7 (09:50..14:50 + 15:32, 首尾 20 分钟) → 用户改为**首尾各 30 分钟 + 单一任务 10:02..15:02**
 (回测 16.7 信号/年 vs H7 17.4, 每张均值 +25.2% vs +25.4%, 噪声级)。
