@@ -1,11 +1,16 @@
 {
-  "date": "2026-12-02",
+  "date": "2026-12-09",
+  "phase": "intraday",
   "status": "completed",
-  "generated_at": "2026-12-02T20:21:30+00:00",
-  "fatal": null,
-  "stopped": null,
-  "equity_sells_placed_to_session": 0,
-  "equity_buys_to_pending": 0,
-  "anomalies": 1,
-  "_note": "由 daily.py --phase preclose 写; wrapup 读它判断是否 fail-safe 回退完整主跑"
+  "generated_at": "2026-12-09T18:50:21+00:00",
+  "intraday_runs": [
+    {
+      "at": "2026-12-09T18:50:21+00:00",
+      "ok": true,
+      "fatal": null,
+      "anomalies": 0,
+      "leap_resolved": "no_action"
+    }
+  ],
+  "_note": "由 daily.py --phase intraday 写 (2026-12-09 H7 起替代 15:20 preclose); wrapup 读它判断是否 fail-safe 回退完整主跑"
 }
