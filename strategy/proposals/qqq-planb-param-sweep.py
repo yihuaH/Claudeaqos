@@ -15,7 +15,7 @@
 局限: BS 模型价不是成交价, 胜率 ~90% 严重偏乐观, **只看方案之间的相对差**; 回撤只算已实现。
 
 用法: START=2023-12-08 python3 -I strategy/proposals/qqq-planb-param-sweep.py <数据目录> <section|all> [KAPPA]
-  section: tp_hold | hold_by_dte | delta | by_dte | ladder_vs_180 | concurrency | cash10k | allin | rung_scale | entry_drop
+  section: tp_hold | hold_by_dte | delta | by_dte | ladder_vs_180 | concurrency | cash10k | allin | rung_scale | entry_drop | ref_high
   KAPPA: 缺省按 2026-12-09 实测 180 档 IV 23.2% 校准 (~0.63); 1.15 的口径单张成本最接近当日实盘 (~$4.5k/信号)
 数据: Alpaca /v2/stocks/QQQ/bars timeframe=1Day 与 5Min, adjustment=split, feed=sip,
       2016-01-01 → 2026-12-09, 存为 <目录>/qqq_1d.json 与 qqq_5m.json (bars 数组原样)
@@ -72,14 +72,26 @@ def pick(S, T, r, s):
         dl = bs_delta(S, k, T, r, Q, s)
         if BAND[0] <= dl <= BAND[1] and (best is None or abs(dl - TGT) < best[1]): best = (k, abs(dl - TGT))
     return best and best[0]
+REFWIN = None   # None = 现行 (运行最高价只升不降); N = 前 N 个完整交易日最高价 (可下调)
+def _ref_update(i, ref, consumed):
+    """参考高点更新。现行: 前一完整交易日创新高才上调并清零档位。
+    滚动 N 日: 参考高点 = 前 N 日最高价, 可随旧高点滚出窗口而下调; 一旦变动 (任一方向),
+    已消耗档位重置为「前收相对新参考高点所在档」—— 只买此后更深的新档, 不因高点下调而立刻补买。"""
+    if i <= 20: return ref, consumed
+    if REFWIN is None:
+        newref = max(ref, highs[i - 1])
+        return (newref, 0) if newref > ref else (ref, consumed)
+    newref = max(highs[max(0, i - REFWIN):i])
+    if newref == ref: return ref, consumed
+    if newref > ref: return newref, 0
+    return newref, max(0, int(((newref - closes[i - 1]) * 100 / newref) // 2))
 def simulate(checks, exit_check):
     """checks: 每日检查时点列表; exit_check: 时间止损/到期兜底执行的时点"""
     trades = []; ref = max(highs[:20]); consumed = int(max(0, (ref - closes[19]) * 100 / ref) // 2)  # 首次观察只建基准
     for i in range(20, n):
         day = dates[i]
         if day < START: 
-            newref = max(ref, highs[i - 1]) if i > 20 else ref
-            if newref > ref: ref, consumed = newref, 0
+            ref, consumed = _ref_update(i, ref, consumed)
             # 仍要推进已消耗档位: 用当日收盘近似观察
             if day in intra and iv(i) is not None:
                 for hm in checks:
@@ -89,8 +101,7 @@ def simulate(checks, exit_check):
             continue
         if highs[i - 1] > ref and i > 20:  # 前一完整交易日创新高 → 上调参考高点, 档位重置
             pass
-        newref = max(ref, highs[i - 1]) if i > 20 else ref
-        if newref > ref: ref, consumed = newref, 0
+        ref, consumed = _ref_update(i, ref, consumed)
         if day not in intra or iv(i) is None: continue
         fired = False
         for hm in checks:
@@ -319,6 +330,20 @@ def sec_entry_drop():
     _set(MODE="rung")
     A = {k[0] for k, _ in SIG["现行: 距高点每2%一档"]}; B = {k[0] for k, _ in SIG["较前收跌≥2%"]}
     print(f"信号日重叠: 现行 {len(A)} / 跌2% {len(B)} / 两者 {len(A & B)}")
+
+def sec_ref_high():
+    """参考高点口径: 现行运行最高 (只升不降) vs 滚动 N 日最高 (可下调); 本金 $10k 利润留账户"""
+    print("参考高点          信号/年 张数 胜率  均值%  亏≥20% 止盈% | 年化$  回撤% | 压力: 年化$  回撤%")
+    for name, w in [("现行 只升不降", None), ("滚动 20 日", 20), ("滚动 60 日", 60), ("滚动 120 日", 120), ("滚动 250 日", 250)]:
+        _set(TP=1.30, MAXHOLD=20, MODE="rung", REFWIN=w); sigs = run([180, 90, 365], .30)
+        ts = _trades(sigs); p = [t["pnl"] * 100 for t in ts]
+        a = _port(sigs, 10000, True); b = _port(sigs, 10000, True, True)
+        print(f"{name:16s} {len(sigs)/yrs:6.1f} {len(ts):4d} {sum(x>0 for x in p)/len(p)*100:5.1f} {statistics.mean(p):+6.1f} {sum(x<=-20 for x in p)/len(p)*100:6.1f} {sum(t['why']=='take_profit' for t in ts)/len(ts)*100:5.1f} | {a[0]:+9,.0f} {a[2]*100:6.1f} | {b[0]:+9,.0f} {b[2]*100:6.1f}")
+        if w is None or w == 60:
+            yr = collections.defaultdict(lambda: [0, 0.0])
+            for t in ts: yr[t["d"][:4]][0] += 1; yr[t["d"][:4]][1] += t["pnl"] * t["cost"]
+            print("     逐年 张数/$(不限现金): " + "  ".join(f"{y}:{c}/{u:+.0f}" for y, (c, u) in sorted(yr.items())))
+    _set(REFWIN=None)
 
 SECTIONS = {k[4:]: v for k, v in list(globals().items()) if k.startswith("sec_")}
 print(f"入场 {START} → {dates[-1]}  KAPPA={KAPPA:.3f}  今日价位 QQQ {SPOT:.2f}")
