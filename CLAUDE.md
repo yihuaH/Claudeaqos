@@ -83,7 +83,7 @@
 | 时刻 (ET) | 窗口 | 干什么 | Routine |
 |---|---|---|---|
 | ~~10:45~~ | ~~晨间核查~~ | ⏸ **停用 2026-12-09** (用户「晨间核查也停用」): 对账已由每个盘中窗口完成 | `trig_011AZ6tWBmtvndUzptFnGPSF` (enabled=false) |
-| **10:02 · 11:02 · 12:02 · 13:02 · 14:02 · 15:02** | **QQQ 盘中每小时 (唯一盘中任务)** | `daily.py --phase intraday`: 只跑 QQQ LEAP 方案 B; 有新档即自动下单 (红线9), 无事静默。**开市时间闸**按 Alpaca 交易日历只在 [开盘+30分, 收盘−30分] 放行 (休市日/半日市自动处理; 半日市只跑 10:02-12:02) | `trig_01RLnUxzyUsKP1JpMYAbUfyJ` |
+| **10:02 · 11:02 · 12:02 · 13:02 · 14:02 · 15:02** | **QQQ 盘中每小时 (唯一盘中任务)** | `daily.py --phase intraday`: 只跑 QQQ LEAP 方案 B; 有新档即自动下单 (红线9), 无事静默 —— 🔇 **2026-12-09 用户「如果没有下单就不发消息」: 无下单/成交/撤单/异常时最终回复不写任何文字** (已写进唤醒词首段)。**开市时间闸**按 Alpaca 交易日历只在 [开盘+30分, 收盘−30分] 放行 (休市日/半日市自动处理; 半日市只跑 10:02-12:02) | `trig_01RLnUxzyUsKP1JpMYAbUfyJ` |
 | ~~15:32~~ | ~~QQQ 盘中收口窗~~ | ⏸ 停用 2026-12-09 (改为前后各 30 分钟后单任务即可覆盖) | `trig_018HLCFwY6FvWGp13RVW5fgP` (enabled=false) |
 | ~~13:00 周一~~ | ~~周度股票池刷新~~ | 🔴 **已停用 2026-11-05** (`enabled=false`) —— `universe.json` 的唯一消费者 `signals.py` 已退役, 该任务纯空转 | `trig_01PvM5Mj89pokXgPwkMECZrd` |
 | ~~15:20~~ | ~~收盘前主跑~~ | 🔴 **退役 2026-12-09** (用户「原有主跑不要了」), 由盘中窗口替代; 盘中窗口写 `state/preclose_status.json` (phase=intraday) 使 wrapup 不退化 | ~~`trig_01PqeuvMEsyXbTKJQ7njyVcR`~~ (已查不到) |
