@@ -217,6 +217,15 @@ PENDING_TEMPLATES = {
                           "⚠️ 顺延执行的是**生成日的信号与金额** (逐字段引擎输出, 红线2 不得改), "
                           "标的可能已不在当日最优之列 —— 用户可一票否决任一单。",
     },
+    # 盘中每小时窗口 (2026-12-09 用户「按H7实施」): 只有 QQQ LEAP 在跑, 不产出股票 pending;
+    # 仅为 fail-safe 留一个当日口径, 避免回落到「次日」模板。
+    "intraday": {
+        "valid_until": "当日 15:40 ET (盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算, 不顺延)",
+        "order_valid_until": "same_session_1540_et",
+        "exec_window_et": "产出时刻 → 当日 15:40",
+        "exec_day": "same_day",
+        "funding_note": "执行时取实时 min(buying_power, cash), 超出整单跳过不缩量",
+    },
     # 收盘后阶段 (含 wrapup 回退): 清单次日有效, 必须在 09:30 开盘之后执行
     "full": {
         "valid_until": "次一交易日 15:55 ET (执行窗 09:45-15:55, 推荐锚 10:45 晨检)",
@@ -245,6 +254,15 @@ OPTION_PENDING_TEMPLATES = {
         "spread_note": "15:45 后不得下单 —— 收盘前 15 分钟点差极端 (4D 既有纪律)。"
                        "窗口内未成交 → 次日主跑以新数据重评, 绝不追价 (红线2)",
     },
+    # 盘中每小时窗口产出 (2026-12-09 H7): 当日有效, 15:40 收口 (首尾 20 分钟不跑, 用户指示)
+    "intraday": {
+        "valid_until": "当日 15:40 ET (盘中窗口产出; 未执行则由下一个盘中窗口按新数据重算)",
+        "order_valid_until": "same_session_1540_et",
+        "exec_window_et": "产出时刻 → 当日 15:40",
+        "exec_day": "same_day",
+        "channel_note": "仅当 place 被平台拦截时才写 pending (红线9 fail-safe), 正常自动下单",
+        "spread_note": "开盘后 20 分钟与收盘前 20 分钟不下单 (用户 2026-12-09); 未成交撤单不追价",
+    },
     # 收盘后产出 (含 wrapup 回退): 沿用 2026-08-04 用户批准的次日 10:30 窗口
     "full": {
         "valid_until": "次一交易日 10:30 ET (推荐执行窗 09:45-10:30, 等开盘点差收窄)",
@@ -264,7 +282,7 @@ def option_pending_template(eff_phase):
                 "valid_until": "不适用 — 本阶段不产出期权 pending",
                 "exec_window_et": "不适用", "exec_day": "不适用",
                 "_note": "当日期权清单由 --phase preclose 产出"}
-    t = dict(OPTION_PENDING_TEMPLATES["preclose" if eff_phase == "preclose" else "full"])
+    t = dict(OPTION_PENDING_TEMPLATES[eff_phase if eff_phase in ("preclose", "intraday") else "full"])
     t["_note"] = "由 daily.py 按 effective_phase 产出, 会话**照抄不改写**"
     return t
 
@@ -280,7 +298,7 @@ def pending_template(eff_phase):
                 "exec_day": "不适用",
                 "_note": "当日 pending 由 --phase preclose 产出; wrapup 只跑纸面轨道与行情核对。"
                          "若本阶段 fail-safe 退化为 full, effective_phase 会是 full 并给出次日模板"}
-    t = dict(PENDING_TEMPLATES["preclose" if eff_phase == "preclose" else "full"])
+    t = dict(PENDING_TEMPLATES[eff_phase if eff_phase in ("preclose", "intraday") else "full"])
     t["_note"] = ("由 daily.py 按 effective_phase 产出, 会话**照抄不改写**; "
                   "隔夜轨道买单另有 same_day_1555_et, 见 playbook 4B")
     return t
@@ -307,13 +325,21 @@ def phase_preflight(a, R, plan):
     #   --phase preclose      → 认 `preclose: completed`
     #   --phase wrapup / full → 认 `status: completed` (= 当日收尾完成)
     # 晨检的 `morning_check: completed` 与两者都不冲突。
-    _key = "preclose" if a.phase == "preclose" else "status"
-    jrs = sorted(glob.glob(f"{REPO}/journal/{a.date}*.md"))
+    if a.phase == "intraday":
+        # 盘中每小时窗口一天跑 7 次, 不设「当日已完成」闸 —— 重复下单由方案 B 的意图登记
+        # (plan_b_order_intents + 确定性 ref_id, scripts/qqq_plan_b_execution.py claim) 去重。
+        plan["idempotency"] = {"phase": "intraday", "marker_key": None,
+                               "note": "盘中窗口不设当日幂等闸; 订单去重靠方案 B 意图登记"}
+        _key = None
+    else:
+        _key = "preclose" if a.phase == "preclose" else "status"
+    jrs = [] if _key is None else sorted(glob.glob(f"{REPO}/journal/{a.date}*.md"))
     _done_in = [os.path.basename(f) for f in jrs
                 if re.search(rf"^\s*{_key}:\s*completed\s*$", open(f).read(), re.M)]
-    plan["idempotency"] = {"phase": a.phase, "marker_key": f"{_key}: completed",
-                           "scanned": [os.path.basename(f) for f in jrs],
-                           "completed_in": _done_in}
+    if _key is not None:
+        plan["idempotency"] = {"phase": a.phase, "marker_key": f"{_key}: completed",
+                               "scanned": [os.path.basename(f) for f in jrs],
+                               "completed_in": _done_in}
     jr = f"{REPO}/journal/{a.date}.md"
     if _done_in and not a.force:
         plan["idempotent_skip"] = True
@@ -368,6 +394,48 @@ def phase_preflight(a, R, plan):
             "而出场/止损卖单全自动。查明并补跑 position_check.py 后再交易 (红线6)")
 
 
+INTRADAY_EDGE_MIN = 20   # 用户 2026-12-09「前后20分钟不跑」: 开盘后 / 收盘前各 20 分钟不跑盘中窗口
+
+
+def intraday_market_gate(a, plan):
+    """盘中窗口的开市时间闸 (用户 2026-12-09「定时任务参考一下开市时间」)。
+
+    cron 只认钟点, 不认休市日与半日市 (如感恩节次日 13:00 收盘)。这里按 Alpaca 交易日历
+    (paper-api /v2/calendar, 只读, 非交易接口 —— 红线7 不涉及) 取**当天真实**的开收盘时刻,
+    只在 [开盘+20分, 收盘−20分] 之间放行。取不到日历 → fail-closed 不跑 (红线6)。
+    返回 None = 放行; 否则返回跳过原因 (字符串)。"""
+    from zoneinfo import ZoneInfo
+    import urllib.request
+    et = ZoneInfo("America/New_York")
+    now = (datetime.fromisoformat(f"{a.date}T{a.intraday_now}").replace(tzinfo=et)
+           if a.intraday_now else datetime.now(et))
+    if now.date().isoformat() != a.date:
+        return f"--date {a.date} 不是 ET 当天 ({now.date()}), 盘中窗口只跑当天"
+    try:
+        req = urllib.request.Request(
+            f"https://paper-api.alpaca.markets/v2/calendar?start={a.date}&end={a.date}",
+            headers={"APCA-API-KEY-ID": os.environ["ALPACA_API_KEY_ID"],
+                     "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET_KEY"]})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            cal = json.load(r)
+    except Exception as e:
+        raise RuntimeError(f"盘中开市时间闸: 取 Alpaca 交易日历失败 ({e}) → 本窗口不跑 (fail-closed)")
+    day = next((c for c in cal if c.get("date") == a.date), None)
+    g = {"now_et": now.strftime("%H:%M"), "edge_min": INTRADAY_EDGE_MIN}
+    plan["intraday_gate"] = g
+    if not day:
+        g["session"] = None
+        return f"{a.date} 休市 (交易日历无当日)"
+    op = datetime.fromisoformat(f"{a.date}T{day['open']}").replace(tzinfo=et)
+    cl = datetime.fromisoformat(f"{a.date}T{day['close']}").replace(tzinfo=et)
+    lo, hi = op + timedelta(minutes=INTRADAY_EDGE_MIN), cl - timedelta(minutes=INTRADAY_EDGE_MIN)
+    g.update({"session": f"{day['open']}-{day['close']}", "allowed": f"{lo:%H:%M}-{hi:%H:%M}",
+              "early_close": day["close"] != "16:00"})
+    if not (lo <= now <= hi):
+        return f"{now:%H:%M} ET 不在允许区间 {lo:%H:%M}-{hi:%H:%M} (当日 {day['open']}-{day['close']}, 首尾各 {INTRADAY_EDGE_MIN} 分钟不跑)"
+    return None
+
+
 def phase_data(a, R, plan, allsyms):
     W = a.workdir
     R.run(["scripts/integrations.py", "macro", "--out", f"{W}/macro.json"], "macro")
@@ -391,9 +459,9 @@ def phase_data(a, R, plan, allsyms):
                       "seconds": 0.0, "at_seconds": R.elapsed(),
                       "stdout_tail": f"{len(qall)} symbols from broker quotes"})
     else:
-        if a.phase == "preclose":
+        if a.phase in ("preclose", "intraday"):
             R.anomalies.append(
-                "收盘前阶段未传 --quotes: 会退回 integrations.py quotes (delayed_sip 延迟 15 分钟), "
+                "收盘前/盘中阶段未传 --quotes: 会退回 integrations.py quotes (delayed_sip 延迟 15 分钟), "
                 "当日价失真 → 按红线6 停跑, 补券商实时报价后重跑")
             raise RuntimeError("收盘前阶段必须传 --quotes (券商实时报价)")
         qall = {}
@@ -415,16 +483,16 @@ def phase_data(a, R, plan, allsyms):
         R.anomalies.append(
             f"实时报价覆盖不足: {len(qall)}/{len(allsyms)} (<90%) —— 缺的标的会用昨日收盘价算信号, "
             f"当日信号失真, 按红线6 停跑")
-        if a.phase == "preclose":
-            raise RuntimeError(f"收盘前实时报价覆盖不足 {len(qall)}/{len(allsyms)}")
+        if a.phase in ("preclose", "intraday"):
+            raise RuntimeError(f"收盘前/盘中实时报价覆盖不足 {len(qall)}/{len(allsyms)}")
 
     # 行情管道交叉核对 (2026-08-08 用户批准): 引擎用的 Alpaca SIP 收盘 vs 券商官方收盘。
     # 两者同源 (Robinhood close.source = sip-list-exchange-close), 应完全一致;
     # 持续偏差 = 管道异常 (口径被改回 iex / 数据源故障 / 分割调整不一致), 必须在下单前发现。
     # --broker-closes 由会话经 MCP 取回后落盘; 未提供则跳过 (不阻断主跑)。
-    if a.phase == "preclose":
+    if a.phase in ("preclose", "intraday"):
         plan["price_check"] = {"verdict": "skipped",
-                               "note": "收盘前阶段无券商官方收盘, 交叉核对留到 wrapup 阶段"}
+                               "note": "收盘前/盘中阶段无券商官方收盘, 交叉核对留到 wrapup 阶段"}
     elif a.broker_closes:
         out = R.run(["scripts/price_check.py", "--bars", f"{W}/bars.json",
                      "--quotes", f"{W}/quotes.json", "--broker", a.broker_closes,
@@ -974,15 +1042,20 @@ def main():
     p.add_argument("--force", action="store_true", help="忽略幂等/数据源告警强制跑")
     p.add_argument("--plan-only", action="store_true",
                    help="只算信号不写账本/不排纸面单 (干预览与测试; 输出改写 workdir)")
+    p.add_argument("--intraday-now", metavar="HH:MM",
+                   help="仅测试: 覆盖盘中开市时间闸的当前 ET 时刻 (正常运行不传, 取真实时间)")
     p.add_argument("--qqq-plan-b-ledger", help="仅模拟 QQQ 方案 B，指定仓库外的模拟账本")
     p.add_argument("--qqq-plan-b-bars", help="QQQ 方案 B 的本地日线 JSON，须含日内 high")
-    p.add_argument("--phase", choices=["full", "preclose", "wrapup"], default="full",
+    p.add_argument("--phase", choices=["full", "preclose", "wrapup", "intraday"], default="full",
                    help="拆分式收盘前主跑 (2026-09-10 用户「直接实现」批准): "
                         "preclose = 收盘前关键路径 (preflight→取数→正股信号→期权信号), "
                         "产出当日出场卖单与**当日** pending; "
                         "wrapup = 收盘后收尾 (纸面轨道 + 行情核对); 若当日 preclose 未成功完成, "
                         "wrapup **自动回退跑完整主跑** (fail-safe, 次日 pending); "
-                        "full = 原收盘后单跑 (缺省, 未启用收盘前时的行为)")
+                        "full = 原收盘后单跑 (缺省, 未启用收盘前时的行为); "
+                        "intraday = 盘中每小时窗口 (2026-12-09 H7: 09:50..14:50 + 15:40 ET), "
+                        "只跑 QQQ LEAP, 只需 QQQ 一只券商实时报价, 不设当日幂等闸, "
+                        "并写 preclose 标记使 wrapup 不回退")
     a = p.parse_args()
 
     if a.qqq_plan_b_ledger or a.qqq_plan_b_bars:
@@ -1048,7 +1121,22 @@ def main():
         cfg = load(f"{REPO}/strategy/config.json")
         uni = load(f"{REPO}/strategy/universe.json", {})
         allsyms, _ = collect_symbols(cfg, uni, plan)
-        if eff == "wrapup":
+        if eff == "intraday" and (why := intraday_market_gate(a, plan)):
+            plan["intraday_gate"]["skipped"] = why
+            plan["stopped"] = f"盘中开市时间闸: {why} —— 本窗口不取数不出单"
+        elif eff == "intraday":
+            # 盘中每小时窗口: 只跑 QQQ LEAP (2026-11-05 起唯一在跑的买入轨道)。其余轨道全部
+            # enabled=false; 若将来恢复 RSI-2 等, 它们需要重新挂回某个窗口 (见 CLAUDE.md 每日节奏)。
+            qcfg = load(f"{REPO}/strategy/qqq_leap.json", {})
+            allsyms = [qcfg.get("underlying", "QQQ")]
+            plan["symbol_groups"] = {"intraday_leap": allsyms}
+            phase_data(a, R, plan, allsyms)
+            try:
+                phase_qqq_leap(a, R, plan)
+            except Exception as e:
+                R.anomalies.append(f"QQQ LEAP 轨道失败: {e}")
+                plan["qqq_leap"] = {"error": str(e)}
+        elif eff == "wrapup":
             # 正股/期权信号已由当日 preclose 产出并回写, 这里绝不重算 (会看到新持仓重复出单)
             plan["skipped"] = "wrapup: 正股与期权信号已由当日 preclose 完成, 本阶段只跑纸面轨道与行情核对"
             phase_data(a, R, plan, allsyms)
@@ -1142,6 +1230,24 @@ def main():
     save(out_path, plan)
 
     # preclose 完成标记 —— wrapup 靠它判断要不要 fail-safe 退化成完整主跑
+    if eff == "intraday" and not a.plan_only and not (plan.get("intraday_gate") or {}).get("skipped"):
+        # 盘中窗口替代了 15:20 收盘前主跑, 故由它写 preclose 标记, 否则每晚 wrapup 都会
+        # fail-safe 退化成完整主跑。只升不降: 当日已有 completed 时, 后续失败的窗口不把它改回
+        # incomplete (失败已进 anomalies 与 runs 记录, 会话按红线6 报告)。
+        ok = not plan.get("fatal") and not plan.get("stopped")
+        prev = load(f"{REPO}/{PRECLOSE_MARKER}", {}) or {}
+        same_day = prev.get("date") == a.date
+        runs = (prev.get("intraday_runs") or []) if same_day else []
+        runs.append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                     "ok": ok, "fatal": plan.get("fatal"), "anomalies": len(R.anomalies),
+                     "leap_resolved": (plan.get("qqq_leap") or {}).get("resolved")})
+        save(f"{REPO}/{PRECLOSE_MARKER}", {
+            "date": a.date, "phase": "intraday",
+            "status": "completed" if (ok or (same_day and prev.get("status") == "completed")) else "incomplete",
+            "generated_at": runs[-1]["at"], "intraday_runs": runs,
+            "_note": "由 daily.py --phase intraday 写 (2026-12-09 H7 起替代 15:20 preclose); "
+                     "wrapup 读它判断是否 fail-safe 回退完整主跑",
+        })
     if eff == "preclose" and not a.plan_only:
         ok = not plan.get("fatal") and not plan.get("stopped")
         save(f"{REPO}/{PRECLOSE_MARKER}", {
@@ -1164,7 +1270,7 @@ def main():
         "option_pending_valid_until": plan["to_pending"]["option_pending_template"]["valid_until"],
         "option_pending_exec_window_et":
             plan["to_pending"]["option_pending_template"]["exec_window_et"],
-        "fatal": plan.get("fatal"),
+        "fatal": plan.get("fatal"), "stopped": plan.get("stopped"),
         "anomalies": len(R.anomalies),
         "equity_sells_to_place": len(plan["place_now"].get("equity_sells", [])),
         "option_sells_to_place": len(plan["place_now"].get("option_sells", [])),
