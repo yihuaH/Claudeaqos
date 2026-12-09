@@ -282,7 +282,7 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 收口窗从回测的 15:40 提前到 **15:32 触发**: 会话从唤醒到跑 daily.py 要几分钟, 15:40 触发会被闸自己挡掉。
 | ~~QQQ 盘中收口窗~~ ⏸ 停用 | `CRON_TZ=America/New_York 32 15 * * 1-5` | 15:32 触发, 留 ~8 分钟取数/下单, 决策点落在 15:40 闸限之前 (闸限 = 收盘−20 分) |
 | ~~晨间核查~~ ⏸ 停用 (用户 2026-12-09) | `CRON_TZ=America/New_York 45 10 * * 1-5` | 原文沿用 ② |
-| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 |
+| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 ; 同日迁到会话 `session_012UWQbU4qZAiv5eokrg4oH9` = `trig_01BunD7DD2AeMXmRHbVG96dQ` (旧 `trig_012a13MY819ZafkU6PsbESTM` 已停用) |
 
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
 `mcp__Robinhood_MCP__<同名工具>` (同一 Robinhood agent MCP, 只是连接器名不同)。
