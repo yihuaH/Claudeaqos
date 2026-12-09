@@ -69,14 +69,26 @@
     若硬要塞进同一条消息, 则期权参数排在股票清单**之后** (最靠近用户视线), 因为期权窗更紧 ——
     此时"先期权后股票"按**可见性**而非字面顺序理解。
 
-## 每日节奏 (2026-09-11 重排; 全部唤醒到常驻对话 `session_01NYPNGq5j25cGqpoLrWiA7t`)
+## 每日节奏 (2026-12-09 重建; 全部唤醒到新常驻对话 `session_012UWQbRMttZh4GCQwj34MR9`)
+
+🔁 **2026-12-09 整套重建** (用户「按H7实施」「定时任务和会话都要重新搞」「定时任务参考一下开市时间」):
+旧常驻会话 `session_01NYPNGq5j25cGqpoLrWiA7t` 与下文出现的旧 `trig_…` 在当前账户下**全部查不到**
+(not found), 已不再使用; 新任务全部唤醒到本会话。Robinhood 连接器名变为 **"Robinhood MCP"**
+(会话内 `mcp__Robinhood_MCP__*`), 文档里的 `mcp__cash_printer__X` 一律对应 `mcp__Robinhood_MCP__X`。
+**15:20 收盘前主跑退役**, 由盘中每小时窗口替代; 唤醒词原文与设计见 `strategy/routines.md` ⑤。
 
 | 时刻 (ET) | 窗口 | 干什么 | Routine |
 |---|---|---|---|
-| 10:45 | 晨间核查 | 残单回收 + **T+1 官方收盘核对** (券商 T 日收盘次日才发布); 只有昨日走了 4B-failsafe 留下 pending 才需用户「执行」, 正常日无事静默 | `trig_01CtgM6KvCBKywWzEtAEkNia` |
+| 10:45 | 晨间核查 | 残单回收 + **T+1 官方收盘核对** (券商 T 日收盘次日才发布); 只有昨日走了 4B-failsafe 留下 pending 才需用户「执行」, 正常日无事静默 | `trig_011AZ6tWBmtvndUzptFnGPSF` |
+| **09:50 · 10:50 · 11:50 · 12:50 · 13:50 · 14:50** | **QQQ 盘中每小时** | `daily.py --phase intraday`: 只跑 QQQ LEAP 方案 B; 有新档即自动下单 (红线9), 无事静默。**开市时间闸**按 Alpaca 交易日历只在 [开盘+20分, 收盘−20分] 放行 (休市日/半日市自动处理) | `trig_01SFBFvgRDs13BsaAsLonnZx` |
+| **15:32** | **QQQ 盘中收口窗** | 同上; 15:32 触发让决策点落在 15:40 闸限前 (回测 H7 用的是 15:40) | `trig_018HLCFwY6FvWGp13RVW5fgP` |
 | ~~13:00 周一~~ | ~~周度股票池刷新~~ | 🔴 **已停用 2026-11-05** (`enabled=false`) —— `universe.json` 的唯一消费者 `signals.py` 已退役, 该任务纯空转 | `trig_01PvM5Mj89pokXgPwkMECZrd` |
-| **15:20** | **收盘前主跑** | 关键路径: 信号 + 出场即时成交 + 当日 pending | `trig_01PqeuvMEsyXbTKJQ7njyVcR` |
-| 17:45 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** | `trig_01W1rzTiiZBaRc2taYzV6tKX` |
+| ~~15:20~~ | ~~收盘前主跑~~ | 🔴 **退役 2026-12-09** (用户「原有主跑不要了」), 由盘中窗口替代; 盘中窗口写 `state/preclose_status.json` (phase=intraday) 使 wrapup 不退化 | ~~`trig_01PqeuvMEsyXbTKJQ7njyVcR`~~ (已查不到) |
+| 17:45 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口) | `trig_012a13MY819ZafkU6PsbESTM` |
+
+📈 **为什么改成盘中每小时** (回测 `strategy/proposals/qqq-planb-intraday-vs-daily.py`, `journal/2026-12-09-planb-intraday-backtest.md`):
+每张合约期望与每日一次持平 (±0.7pp 噪声级), 信号 +18% (多抓「盘中跌破、收盘前收回」的档), 同档入场价贵 0.31%,
+资金冲突更多 (已有 ≥2 批在手时出信号: 24/154 → 46/187)。⚠️ 时间止损/DTE 兜底改在当日**第一个盘中窗口**执行 (原 15:20)。
 
 🕐 **定时任务已锚定时区 (2026-10-23 用户「加」授权, 勿再改回 UTC)**: 四个任务的 cron 原先是
 **写死 UTC 无时区前缀**, 于是 **2026-11-01 夏令时结束**后全部会提前一小时 ——
@@ -87,7 +99,9 @@
 |---|---|
 | 晨间核查 | `CRON_TZ=America/New_York 45 10 * * 1-5` |
 | 周度股票池刷新 | `CRON_TZ=America/New_York 0 13 * * 1` |
-| 收盘前主跑 | `CRON_TZ=America/New_York 20 15 * * 1-5` |
+| ~~收盘前主跑~~ (退役 2026-12-09) | ~~`CRON_TZ=America/New_York 20 15 * * 1-5`~~ |
+| QQQ 盘中每小时 | `CRON_TZ=America/New_York 50 9-14 * * 1-5` |
+| QQQ 盘中收口窗 | `CRON_TZ=America/New_York 32 15 * * 1-5` |
 | 收盘后 wrapup | `CRON_TZ=America/New_York 45 17 * * 1-5` |
 
 从此 ET 时刻全年固定, 春秋两次切换都不再漂。
@@ -305,7 +319,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
   但若那道兜底因故没执行, 最终接盘的是券商这个机制 —— 而它的价格是 **0.01, 不是公允价**。
   即「兜底失效」的代价是整张权利金, 不是一点滑点。
 
-- 🛟 **双段跑 fail-safe**: 当日无 `state/preclose_status.json` 的 completed 标记 → 17:45 wrapup
+- 🛟 **双段跑 fail-safe**: (2026-12-09 起该标记由盘中窗口写, 只升不降; 当日盘中窗口全部失败才会触发) 当日无 `state/preclose_status.json` 的 completed 标记 → 17:45 wrapup
   **自动退化为完整主跑** (出场照下, 买单按 fail-safe 形态)。故收盘前挂掉最坏只退回改动前行为。
 - 🔴 **期权实盘仓**: 2026-10-12 换 `single` (深ITM 买 call, moneyness 0.90), **同日起开仓/平仓均由会话
   自动下单** (单腿限价; 用户应用 autoMode 改动后实测放行)。多腿仍被 Robinhood API 400 拒 →
