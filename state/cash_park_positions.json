@@ -1,0 +1,6 @@
+{
+  "_note": "SGOV 闲置现金停放账本 (scripts/cash_park.py apply 回写, 会话不得手工改仓位)。strategy_positions 结构与 state/positions.json 相同, 以便 position_check.py 合并核对。",
+  "strategy_positions": {},
+  "trades": [],
+  "realized_pnl_usd": 0.0
+}

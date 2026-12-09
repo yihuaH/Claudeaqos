@@ -6,7 +6,7 @@
 ## 硬性红线 (任何情况下不得违反)
 
 1. 只允许操作账户 **802095265** (nickname "Agentic", agentic_allowed=true)。绝不触碰其他账户。
-2. 所有买卖必须来自确定性引擎的输出 (🔴 **2026-11-05 起只剩 QQQ LEAP 一条在跑**, 其余均 `enabled=false`; 下列清单保留作口径定义与恢复参照): 实盘 RSI-2 与 paper 正股来自 `scripts/signals.py`, 实盘隔夜轨道来自 `scripts/overnight.py` (用户 2026-07-15 授权直接上实盘), paper 备兑来自 `scripts/options_overlay.py`, 周call 双轨 (paper 摩擦实测 `weekly_calls.json` + 实盘实验仓 `weekly_calls_live.json`, 后者用户 2026-08-04 授权「接受全赔、后续追加投资」) 均来自 `scripts/weekly_calls.py`, paper 动量轮动来自 `scripts/momentum.py`。不得基于自己的市场观点新增、放大或修改订单。
+2. 所有买卖必须来自确定性引擎的输出 (🔴 **2026-11-05 起只剩 QQQ LEAP 一条在跑**, 其余均 `enabled=false`; 下列清单保留作口径定义与恢复参照): 实盘 RSI-2 与 paper 正股来自 `scripts/signals.py`, 实盘隔夜轨道来自 `scripts/overnight.py` (用户 2026-07-15 授权直接上实盘), paper 备兑来自 `scripts/options_overlay.py`, 周call 双轨 (paper 摩擦实测 `weekly_calls.json` + 实盘实验仓 `weekly_calls_live.json`, 后者用户 2026-08-04 授权「接受全赔、后续追加投资」) 均来自 `scripts/weekly_calls.py`, paper 动量轮动来自 `scripts/momentum.py`, **实盘闲置现金停放 (SGOV) 来自 `scripts/cash_park.py`** (用户 2026-12-09「用SGOV吧」授权; 只做停放/变现, 不是买入轨道)。不得基于自己的市场观点新增、放大或修改订单。
 3. `strategy/config.json` 的风控限制 (仓位上限、单量上限、熔断) 是上限, 不是建议。
 4. `enabled=false` 或 `halted=true` 时只允许读数据和写日志。
 5. API 密钥、secret 一律不得写入本仓库 (用户提供的 Alpaca/FRED 密钥只存在会话环境中)。
@@ -137,6 +137,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 |---|---|---|---|
 | **QQQ LEAP call 方案 B** (距参考高点每回撤 2% 为一档 → **180/90/365 DTE 各买 1 张** delta 0.30 带[0.25,0.35] / +30% GTC 止盈) | 实盘 | ✅ **active —— 唯一在跑的买入轨道 (2026-12-08 切换)** | `qqq_leap.json enabled` + `plan_b_live:true` + `funding_priority:1` + `contract.ladder` |
 | └ ⚠️ 牛市过滤已关 (2026-11-05 用户「照改照买」) | 实盘 | 方案 B 下入场只看回撤档位; `entry.daily_return_pct_max` (−2%) **不参与** (仅旧版入口用) | `qqq_leap.json entry.require_close_above_sma200=false` |
+| **SGOV 闲置现金停放** (当日最后盘中窗口把 min(bp,cash)−$200 买入 SGOV; 方案 B 出信号且现金不够 → 先卖 SGOV 补缺口 ×1.01 再买期权; 方案 B 资金闸看到「现金 + SGOV 市值×0.995」) | 实盘 | ✅ **active (2026-12-09 用户「用SGOV吧」)**; 不是买入轨道, 期权永远优先; 除息月底下跌**不躲** (分红等额, 躲反而多付点差/少拿利息) | `cash_park.json enabled` · 账本 `state/cash_park_positions.json` (position_check 合并核对) |
 | RSI-2 均值回归 (主策略, ETF+个股) | 实盘 | 🔴 **已退役 2026-11-05** | `config.json enabled=false` |
 | 周度期权实盘实验仓 (RSI-2 驱动) | 实盘 | 🔴 **已退役 2026-11-05** | `weekly_calls_live.json enabled=false` |
 | 隔夜均值回归 (入场/出场全停) | 实盘 | 🔴 **已退役 2026-11-05** | `overnight.json enabled=false` |
@@ -383,6 +384,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 | `weekly_calls.py` | 周期权引擎, 支持 `single`/`vertical_spread`/`credit_put_spread` | 实盘现行 `single`; **只认 call** (`_pick_contract` 硬过滤 `type != "C"`) |
 | `qqq_leap.py` | **QQQ LEAP 轨道引擎** (`window`/`signal`/`apply`) | **两段式**: `window` 纯本地判信号+列出该取哪些合约; `signal` 需会话用 `--leap-chain` 传入**含 delta 的券商期权报价** (`integrations.py chains` 只落 {bid,ask} 无 delta)。**取数归会话、选档归引擎** (红线2)。止盈线在 `apply` 里按**实际成交价**重算。方案 B: `--plan-b`/`--plan-b-live` 开关, 覆盖逻辑在 `_config`, 档位逻辑在 `_plan_b_entry` |
 | `qqq_plan_b_execution.py` | **方案 B 订单意图与对账** (`snapshot`/`claim`/`reconcile`) | 不调券商不调 GitHub, 只改临时账本副本; 会话负责用当前文件 SHA 写回 Main 后才下单。快照须含全部分页的 positions/orders, 不得按标的过滤 |
+| `cash_park.py` | **SGOV 闲置现金停放** (`funds`/`plan`/`apply`) | 只出单不下单; 变现卖单必须先于期权买单且确认成交后再按实时 min(bp,cash) 判期权单; 停放只在距开市时间闸上限 <60 分钟的窗口; `apply` 按 order_id 幂等。若账户开了 DRIP, 再投资的零碎股要按 buy 回写, 否则持仓一致性闸会停跑 |
 | `paper.py` | Alpaca 纸面执行器 (**仅 paper 环境**, 红线7) | 下单被拒逐单捕获**绝不中断整批**; 排队清单 `try/finally` 无论如何落盘; 同日卖+买冲突**保留卖单**; `_clamp_sell_qty` 防转空闸 |
 | `overnight.py` / `momentum.py` / `options_overlay.py` | 隔夜 / 动量轮动 / 备兑开仓引擎 | 后两者仅 paper |
 | `sqqq_short.py` | **SQQQ 短期看跌 QQQ 引擎** (`signal`) | **仅 paper**: `environment != paper_only` 即拒跑 (红线7 硬闸)。**信号源是 QQQ 不是 SQQQ** (第一版回测就错在这)。持有期 **1 个交易日无条件平**, 无止损无止盈。⚠️ 排在 **preclose** 而非 wrapup —— 口径是收盘买/次日收盘卖, 盘后下单会被排到次日开盘, 口径全错 |

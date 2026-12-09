@@ -1,0 +1,27 @@
+{
+  "enabled": true,
+  "environment": "live",
+  "account_note": "只用账户 802095265 (红线1); 本文件不写账户号以外的敏感信息",
+  "symbol": "SGOV",
+  "buffer_usd": 200,
+  "min_order_usd": 50,
+  "park_when_minutes_to_gate_close_lt": 60,
+  "liquidation_haircut": 0.995,
+  "sell_overshoot": 1.01,
+  "order": {
+    "type": "market",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "buy_by": "dollar_amount",
+    "sell_by": "quantity"
+  },
+  "funding_priority": "last",
+  "_origin": "用户 2026-12-09 授权 (「没有现金利息」→「用SGOV吧」): 闲置现金停放在 SGOV (0-3 个月美国国债 ETF), QQQ 方案 B 出信号且现金不够时先卖 SGOV 再买期权。研究依据 strategy/proposals/qqq-planb-idle-cash.py 与 journal/2026-12-09-planb-param-sweep.md (闲置现金买短期国债: 回撤几乎不变, 每年多约 2~5pp)。",
+  "_design": [
+    "停放: 只在当日**最后一个**盘中窗口 (离开市时间闸上限 < park_when_minutes_to_gate_close_lt 分钟) 且本窗口无 QQQ 开仓单、券商无未成交期权买单时, 把 min(buying_power, cash) − buffer_usd 用美元额市价单买入 SGOV; 不足 min_order_usd 不下单。",
+    "变现: QQQ 方案 B 本窗口有开仓单且 min(buying_power, cash) 不够时, 按缺口 × sell_overshoot 卖出 SGOV (按股数, 向上取到 6 位小数, 不超过持仓)。会话必须先确认卖单成交、实时 min(buying_power, cash) 已覆盖期权单, 才下期权单。",
+    "资金口径: daily.py 把 SGOV 市值 × liquidation_haircut 加到传给 qqq_leap.py 的 cash 与 buying_power 上, 让方案 B 能看到停放的钱; 防杠杆闸仍以**卖出后的实时** min(buying_power, cash) 为准, 绝不借钱 (红线3/红线9③)。",
+    "优先级: 期权永远优先; SGOV 不参与任何买入判断, 只是存钱的地方 (funding_priority=last)。",
+    "enabled=false → 本轨道只读 (红线4): 不停放也不变现, daily.py 也不再把 SGOV 市值计入方案 B 可用资金; 届时若仍持有 SGOV, 由用户决定是否手动卖出。"
+  ]
+}

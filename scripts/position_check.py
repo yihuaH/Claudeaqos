@@ -112,7 +112,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--broker", required=True, help="券商持仓 JSON (主跑的 --positions 输入)")
-    p.add_argument("--state", required=True, help="账本, 通常 state/positions.json")
+    p.add_argument("--state", required=True, action="append",
+                   help="账本, 通常 state/positions.json; 可重复传多个 (如 state/cash_park_positions.json), "
+                        "按标的合并后与券商比对")
     p.add_argument("--qty-tol", type=float, default=1e-6,
                    help="份额绝对容差 (券商分数股保留 6 位小数)")
     p.add_argument("--cost-tol-pct", type=float, default=1.0,
@@ -121,7 +123,11 @@ def main():
     a = p.parse_args()
 
     broker = parse_broker(a.broker)
-    ledger = parse_ledger(a.state)
+    ledger = {}
+    for path in a.state:
+        for sym, e in parse_ledger(path).items():
+            t = ledger.setdefault(sym, {"qty": 0.0, "cost": 0.0, "buckets": []})
+            t["qty"] += e["qty"]; t["cost"] += e["cost"]; t["buckets"] += e["buckets"]
 
     rows, bad = [], []
     for sym in sorted(set(broker) | set(ledger)):

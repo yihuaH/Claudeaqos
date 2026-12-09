@@ -355,9 +355,13 @@ def phase_preflight(a, R, plan):
     # 会在无人干预下卖掉实际没亏的仓位。故放在 preflight 末尾: 早于昂贵的 bars 阶段就停住。
     # 复用主跑已有的 --positions 输入, 不额外调 MCP。
     if a.positions:
+        _extra = []
+        if os.path.exists(f"{REPO}/state/cash_park_positions.json"):
+            # SGOV 闲置现金停放 (2026-12-09): 它的持仓记在独立账本, 不并进来会被判 broker_only 停跑
+            _extra = ["--state", f"{REPO}/state/cash_park_positions.json"]
         out = R.run(["scripts/position_check.py", "--broker", a.positions,
-                     "--state", f"{REPO}/state/positions.json",
-                     "--out", f"{a.workdir}/position_check.json"],
+                     "--state", f"{REPO}/state/positions.json"] + _extra +
+                    ["--out", f"{a.workdir}/position_check.json"],
                     "position_check", critical=False)
         pk = parse_json_out(out) or {}
         plan["position_check"] = {k: pk.get(k) for k in
@@ -683,6 +687,13 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
             "_why_not_automatic": ("选档要券商 delta, 而 MCP 取数驱动器碰不到 —— 与正股"
                                    "「当日决策价必须走券商」同一条纪律"),
         }
+        if key == "qqq_leap" and (plan.get("cash_park") or {}).get("parked_value_haircut"):
+            cpf = plan["cash_park"]
+            ql["session_action_required"]["step2_funds"] = (
+                f"⚠️ 停放在 SGOV 的钱要算进去: --buying-power 用 实时buying_power + "
+                f"{cpf['parked_value_haircut']} , --cash 用 实时cash + {cpf['parked_value_haircut']} "
+                "(SGOV 市值 × haircut)。signal 出了 buys 后跑 cash_park.py plan --leap-orders "
+                "<signal 输出> 取 SGOV 卖单, **先卖 SGOV 并确认成交、实时 min(bp,cash) 够了再下期权单**")
         if plan_b_live:
             ql["session_action_required"]["step3"] = (
                 "方案 B 按 README 的 GTC 对账流程处理。保留稳定的成交 fill_id，"
@@ -698,9 +709,9 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
 
     args = ["scripts/qqq_leap.py", "signal"] + base + [
         "--chain", chain, "--portfolio-value", str(a.portfolio_value),
-        "--buying-power", str(a.buying_power), "--out", leap_ctx]
+        "--buying-power", str(_eff(plan, key, "buying_power", a.buying_power)), "--out", leap_ctx]
     if a.cash is not None:
-        args += ["--cash", str(a.cash)]
+        args += ["--cash", str(_eff(plan, key, "cash", a.cash))]
     if R.run(args, f"{key}.signal", critical=False) is None:
         ql["resolved"] = "signal_failed"
         plan[key] = ql
@@ -722,6 +733,95 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
     for w in o.get("warnings", []):
         R.anomalies.append(f"{label}: {w}")
     plan[key] = ql
+
+
+def _eff(plan, key, field, real):
+    """方案 B 看到的资金 = 实时值 + SGOV 停放市值 × haircut (仅 QQQ 轨道, 仅 cash_park 启用时)。"""
+    cp = plan.get("cash_park") or {}
+    if key != "qqq_leap" or not cp.get("parked_value_haircut"):
+        return real
+    return round(float(real) + float(cp["parked_value_haircut"]), 2)
+
+
+def _sgov_price(a, sym):
+    q = load(f"{a.workdir}/quotes.json", {}) or {}
+    v = q.get(sym)
+    if isinstance(v, dict):
+        v = v.get("price") or v.get("last_trade_price") or v.get("last")
+    try:
+        return float(v) if v else None
+    except (TypeError, ValueError):
+        return None
+
+
+def phase_cash_park_funds(a, R, plan):
+    """SGOV 闲置现金停放 (用户 2026-12-09「用SGOV吧」) —— 第一步: 算停放市值, 供方案 B 资金闸使用。"""
+    cfg = load(f"{REPO}/strategy/cash_park.json", {})
+    if not cfg.get("enabled"):
+        plan["cash_park"] = {"skipped": "cash_park.json enabled=false"}
+        return
+    price = _sgov_price(a, cfg["symbol"])
+    cash = a.cash if a.cash is not None else a.buying_power
+    args = ["scripts/cash_park.py", "funds", "--date", a.date, "--cash", str(cash),
+            "--buying-power", str(a.buying_power), "--out", f"{a.workdir}/cash_park_funds.json"]
+    if price:
+        args += ["--price", str(price)]
+    R.run(args, "cash_park.funds", critical=False)
+    f = load(f"{a.workdir}/cash_park_funds.json", {}) or {}
+    if f.get("qty") and not price:
+        R.anomalies.append(f"持有 {cfg['symbol']} 但本窗口没有它的券商报价 → 停放市值按账本均价估, "
+                           f"且本窗口不出 SGOV 买卖单; 下个窗口请把 {cfg['symbol']} 一并取报价")
+    plan["cash_park"] = {**f, "quote": price}
+
+
+def phase_cash_park(a, R, plan):
+    """第二步: 方案 B 结果出来后, 决定卖 SGOV (变现) / 买 SGOV (停放) / 不动。"""
+    cfg = load(f"{REPO}/strategy/cash_park.json", {})
+    cp = plan.setdefault("cash_park", {})
+    if not cfg.get("enabled"):
+        return
+    ql = plan.get("qqq_leap") or {}
+    res = ql.get("resolved")
+    lo_hi = (plan.get("intraday_gate") or {}).get("allowed")
+    mins = None
+    if lo_hi:
+        from zoneinfo import ZoneInfo
+        et = ZoneInfo("America/New_York")
+        now = (datetime.fromisoformat(f"{a.date}T{a.intraday_now}").replace(tzinfo=et)
+               if a.intraday_now else datetime.now(et))
+        hi = datetime.fromisoformat(f"{a.date}T{lo_hi.split('-')[1]}").replace(tzinfo=et)
+        mins = round((hi - now).total_seconds() / 60, 1)
+    cash = a.cash if a.cash is not None else a.buying_power
+    base = ["scripts/cash_park.py", "plan", "--date", a.date, "--cash", str(cash),
+            "--buying-power", str(a.buying_power)]
+    if cp.get("quote"):
+        base += ["--price", str(cp["quote"])]
+    if mins is not None:
+        base += ["--minutes-to-gate-close", str(mins)]
+    if res == "signaled":
+        leap_ctx = (f"{a.workdir}/qqq_leap_last_orders.json" if a.plan_only
+                    else f"{REPO}/state/qqq_leap_last_orders.json")
+        base += ["--leap-orders", leap_ctx]
+    elif res != "no_action":
+        base += ["--leap-unresolved"]
+    R.run(base + ["--out", f"{a.workdir}/cash_park_plan.json"], "cash_park.plan", critical=False)
+    o = load(f"{a.workdir}/cash_park_plan.json", {}) or {}
+    plan["place_now"]["cash_park_sells"] = o.get("sells", [])
+    plan["place_now"]["cash_park_buys"] = o.get("buys", [])
+    cp.update({"minutes_to_gate_close": mins, "reasons": o.get("reasons"),
+               "sells": len(o.get("sells", [])), "buys": len(o.get("buys", []))})
+    if o.get("buys") or o.get("sells") or res == "needs_session_chain":
+        cp["session_action_required"] = {
+            "before_buy": ("停放买单: 先 get_option_orders 确认没有未成交期权买单 (有则不停放), "
+                           "再重新取 min(buying_power, cash); dollar_amount 超过它整单跳过不缩量"),
+            "sell_first": ("变现卖单: 必须**先于**期权买单下, 确认 filled 并重新取 min(buying_power, cash) "
+                           "已覆盖后才下期权单 (按梯子顺序逐张判, 不够的整单跳过)"),
+            "needs_chain": ("方案 B 本窗口要补链: 跑完 qqq_leap.py signal 后, 再跑 "
+                            "cash_park.py plan --leap-orders <signal 输出> --cash <实时> --buying-power <实时> "
+                            f"--price <SGOV 报价> --date {a.date} 取 SGOV 卖单 (若有)"),
+            "apply": ("成交后: python3 scripts/cash_park.py apply --date " + a.date +
+                      " --fills <[{order_id, side, symbol, qty, price}]>; 回写后与 Main 一起提交"),
+        }
 
 
 def phase_options(a, R, plan):
@@ -1130,12 +1230,24 @@ def main():
             qcfg = load(f"{REPO}/strategy/qqq_leap.json", {})
             allsyms = [qcfg.get("underlying", "QQQ")]
             plan["symbol_groups"] = {"intraday_leap": allsyms}
+            cp = load(f"{REPO}/strategy/cash_park.json", {})
+            if cp.get("enabled"):
+                plan["symbol_groups"]["cash_park"] = [cp["symbol"]]
             phase_data(a, R, plan, allsyms)
+            try:
+                phase_cash_park_funds(a, R, plan)
+            except Exception as e:
+                R.anomalies.append(f"SGOV 停放: 资金口径计算失败, 本窗口按实时现金跑方案 B: {e}")
             try:
                 phase_qqq_leap(a, R, plan)
             except Exception as e:
                 R.anomalies.append(f"QQQ LEAP 轨道失败: {e}")
                 plan["qqq_leap"] = {"error": str(e)}
+            try:
+                phase_cash_park(a, R, plan)
+            except Exception as e:
+                R.anomalies.append(f"SGOV 停放轨道失败 (不影响方案 B): {e}")
+                plan["cash_park"] = {**(plan.get("cash_park") or {}), "error": str(e)}
         elif eff == "wrapup":
             # 正股/期权信号已由当日 preclose 产出并回写, 这里绝不重算 (会看到新持仓重复出单)
             plan["skipped"] = "wrapup: 正股与期权信号已由当日 preclose 完成, 本阶段只跑纸面轨道与行情核对"
