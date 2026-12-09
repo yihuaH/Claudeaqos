@@ -21,7 +21,7 @@
    - 📐 **fail-safe 退回 pending 后的执行形态 (两种, 选哪种只看时间)**: **(a) 盘中 09:45–15:55 ET = 单笔 `market`+`regular_hours`+`dollar_amount`** —— 首选, 原生支持分数股, 零额外成本; **(b) 盘外 15:55 → 次一交易日 09:45 (含周末) = 整股限价①腿** —— `limit = 引擎 est_price × 1.010`, `all_day_hours→extended_hours→regular_hours` 逐级降级, `whole==0` 该单整单跳过留次日, **零头不另下单**, 随清单既有顺延机制走次日盘中窗。⚠️ 盘外①腿实测**多付 0.55%** + 盘后点差中位约 2%, 是**有成本的退路, 不是首选**; 且走盘外**必须重做 4C-1B 逐批确认** (形态由美元额市价变为整股限价, 数量不同且可能有单落空)。历史沿革与退役理由见 `strategy/archive/retired-offhours-two-leg.md`。
    - **结算与杠杆规则 (2026-08-07 用户升级 limited margin 后重写; 原 07-31「现金账户 T+1 铁律」作废)**: 账户 802095265 现为 **`type=margin` (limited margin)** — 卖出款**即时可用**、`buying_power` 已含未结算款、**GFV (善意违规) 风险消失**。⚠️ **防杠杆闸**: 该账户目前**无借贷额度** (`unleveraged_buying_power == buying_power`); 4C/4D 执行买单**一律以实时 `min(buying_power, cash)` 为上限**, 超出**整单跳过不缩量** — 若某日 `buying_power > cash` 说明券商开放了借贷, 系统**绝不自动使用借来的钱**, 动用杠杆须用户明确授权 (红线3)。
    - **新闻旗标 + 宏观环境 (报告级, 2026-07-31 用户加)**: `integrations.py news` 对买单标的做确定性红旗分类、`macro` 的 FRED `context` 段, **均仅提示/展示, 绝不改引擎选股或金额** (红线2); 红旗只在 pending/战报点名, 由用户 4C 一票否决。
-   - **跨轨道资金优先级 (2026-10-19 用户「优先级最高」把 QQQ LEAP 插到最前)**: 现行次序 = **① QQQ LEAP (`qqq_leap.json funding_priority:1`) → ② 实盘周期权 → ③ RSI-2 正股**。LEAP **自 2026-10-23 起是三档梯子 (148/85/330 DTE 各 1 张)**, 一次信号合计约占净值 **53%** (当日实测 $5,228/$9,816), 且无单笔规模闸, 故它一次出单即可让当日其余两轨全部零成交 (信号 8.4 次/年)。⚠️ 三档是**三张独立订单**, 故 cap 不足时是「能买几张买几张」(按 `contract.ladder` 列表顺序 148→85→330 逐档判), 不是三张一起归零 —— 这正是不把它做成一张 3 contracts 单的原因。`daily.py` 里 `phase_qqq_leap` 排在 `phase_stock_signal` 与 `phase_options` 之前, 其 `reserve_usd` 是后两者 cap 的扣减项。以下原「期权优先」规则在 ②③ 之间照旧: 同日实盘股票买单与实盘周期权买单合计超过实时 `min(buying_power, cash)` 时, 先按期权单的**最大在险额** (credit_put_spread = 价差宽度×100×张数, 券商实扣) 留足抵押, 股票 cap = 可用资金 − 期权抵押, 超 cap 的股票单**整单跳过不缩量**; 期权单自 2026-10-12 起亦由会话自动下单 (playbook 4D, 仅单腿)。用户可单日一票推翻, 但**不再逐日询问**。
+   - **跨轨道资金优先级 (2026-10-19 用户「优先级最高」把 QQQ LEAP 插到最前)**: 现行次序 = **① QQQ LEAP (`qqq_leap.json funding_priority:1`) → ② 实盘周期权 → ③ RSI-2 正股**。LEAP **自 2026-12-08 起按方案 B 运行 (`plan_b_live: true`)**: 每个新回撤档买三个期限 **180/90/365 DTE 各 1 张** (旧版 2026-10-23 起是 148/85/330, 一次信号约占净值 53%), 且无单笔规模闸, 故它一次出单即可让当日其余两轨全部零成交。⚠️ 三档是**三张独立订单**, 故 cap 不足时是「能买几张买几张」(按 `contract.ladder` 列表顺序逐档判, 方案 B 下即 180→90→365), 不是三张一起归零 —— 这正是不把它做成一张 3 contracts 单的原因。`daily.py` 里 `phase_qqq_leap` 排在 `phase_stock_signal` 与 `phase_options` 之前, 其 `reserve_usd` 是后两者 cap 的扣减项。以下原「期权优先」规则在 ②③ 之间照旧: 同日实盘股票买单与实盘周期权买单合计超过实时 `min(buying_power, cash)` 时, 先按期权单的**最大在险额** (credit_put_spread = 价差宽度×100×张数, 券商实扣) 留足抵押, 股票 cap = 可用资金 − 期权抵押, 超 cap 的股票单**整单跳过不缩量**; 期权单自 2026-10-12 起亦由会话自动下单 (playbook 4D, 仅单腿)。用户可单日一票推翻, 但**不再逐日询问**。
    - **实盘周call实验仓 (2026-08-04 用户授权)**: 期权买入 (buy_to_open) **自 2026-10-12 起由会话自动下单** (单腿限价; 用户当日应用 autoMode 改动后实测放行)。多腿仍被 Robinhood API 400 拒, 故形态必须 `single`。⚠️ **用户因此失去了每张期权的事前一票否决**, 而单张权利金上限仍是 null —— 该数字优先级显著上升 (红线3) (时效**照抄 plan.json 的 `option_pending_template`**, 两形态: **收盘前产出 = 当日 15:30–15:45 ET** [2026-09-11 用户「期权也可以当日马上执行」; 比股票的 15:55 早 10 分钟收口, 因 15:45 后是 4D 明令避开的收盘前极端点差区]; 收盘后产出 = 次一交易日 10:30 ET, 推荐 09:45–10:30 等开盘点差收窄, 2026-08-04 用户批准); 期权出场卖单 (sell_to_close) 属出场类, 照常全自动。**规模约束 = 没有单笔规模闸** (用户 2026-10-19「取消5000上限 不设上线」): `contract.max_premium_per_contract_usd` 与 `budget.max_open_premium_pct_of_portfolio` 与 `sizing.max_single_position_pct_of_portfolio` **三者全为 null**。沿革: 10-12 曾定 $5,000 (换 single 后长 call 可亏 100% 权利金), 实测确实拦住贵档 (SMH/TSM 的 `premium_too_large`), 10-19 用户取消。⚠️ **后果**: per_cost > 净值×20% 的贵档走 tier_cap=inf 例外**强制给 1 张**, 故单张规模上限退化为**仅剩实时 `min(buying_power, cash)`** —— 一张深ITM call 可吃掉当日几乎全部可用现金, 且期权优先于股票拿资金, 同日 RSI-2 买单会被整单跳过。仍并行生效: 实时 `min(buying_power, cash)` 防杠杆闸 (红线3) + 熔断 (累计已实现亏 ≥ 净值×50%) + 点差/DTE/公允价边际闸。改这个数只能由用户定。
 
 ## 分支约定 (系统级, 优先于 Routine 唤醒词)
@@ -117,8 +117,8 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 
 | 轨道 | 环境 | 状态 | 开关 |
 |---|---|---|---|
-| **QQQ LEAP call 梯子** (跌≥2% → **148/85/330 DTE 各买 1 张** delta 0.30) | 实盘 | ✅ **active —— 唯一在跑的买入轨道** | `qqq_leap.json enabled` + `funding_priority:1` + `contract.ladder` |
-| └ ⚠️ 牛市过滤已关 (2026-11-05 用户「照改照买」) | 实盘 | 入场只剩「单日跌 ≥2%」一个条件 | `qqq_leap.json entry.require_close_above_sma200=false` |
+| **QQQ LEAP call 方案 B** (距参考高点每回撤 2% 为一档 → **180/90/365 DTE 各买 1 张** delta 0.30 带[0.25,0.35] / +30% GTC 止盈) | 实盘 | ✅ **active —— 唯一在跑的买入轨道 (2026-12-08 切换)** | `qqq_leap.json enabled` + `plan_b_live:true` + `funding_priority:1` + `contract.ladder` |
+| └ ⚠️ 牛市过滤已关 (2026-11-05 用户「照改照买」) | 实盘 | 方案 B 下入场只看回撤档位; `entry.daily_return_pct_max` (−2%) **不参与** (仅旧版入口用) | `qqq_leap.json entry.require_close_above_sma200=false` |
 | RSI-2 均值回归 (主策略, ETF+个股) | 实盘 | 🔴 **已退役 2026-11-05** | `config.json enabled=false` |
 | 周度期权实盘实验仓 (RSI-2 驱动) | 实盘 | 🔴 **已退役 2026-11-05** | `weekly_calls_live.json enabled=false` |
 | 隔夜均值回归 (入场/出场全停) | 实盘 | 🔴 **已退役 2026-11-05** | `overnight.json enabled=false` |
@@ -176,16 +176,37 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 
 ### 会改变当日操作的告警 (必读)
 
-- **QQQ V2 方案 B**：`strategy/qqq_leap.json` 中 `plan_b_live: true` 时，QQQ 以 `Main` 上的
-  方案 B 账本和 `qqq_leap.py` 输出为准。GTC 止盈按实际加权成交价 × 1.30，成交回写用
-  `apply --plan-b-live` 和稳定的券商成交 ID。当前执行任务按 README 的远端账本更新和去重流程
-  先保存意图再提交。其他任务只核对 QQQ 仓位和订单并报告，避免多处提交。
+- 🟢 **QQQ V2 方案 B (现行, 2026-12-08 起 `plan_b_live: true`)** —— 完整协议见 README「QQQ V2 方案 B」, 以下是会话必须记住的要点:
+  - **参数从哪来**: `qqq_leap.json` 里的 `contract.ladder` (148/85/330)、`delta_band` [0.25,0.40]、
+    `exit.take_profit_mult` 1.2 **仍是旧版数值**; 方案 B 由 `qqq_leap.py:_config` 在运行时覆盖为
+    **期限 85→90 / 148→180 / 330→365、delta 带 [0.25,0.35]、止盈 ×1.30**。⚠️ **读 config 原值会读错**,
+    以引擎输出为准; 也不要为了「对齐」去改 config 里那几个数 (`_config` 遇到不认识的原期限会拒跑)。
+  - **入场**: 用前 20 个完整交易日最高价初始化参考高点; 当日券商报价相对参考高点**每回撤 2% 为一档**,
+    跨多档只买最深的新档。首次观察只建基准不买 (`plan_b_initial_baseline`)。日线创新高才上调参考高点并重置档位。
+    某档至少成交一张才算消耗, 同一信号其余期限可继续成交。**不再看单日跌幅** (`daily_return_pct_max` 不参与)。
+    基准存在账本 `plan_b_observation` (2026-12-08 初始化: 参考高点 695.57, 首档 3)。日线必须含 `high`。
+  - **出场**: 止盈 = 实际成交价 (同 OCC 合并则加权均价) × **1.30** 向上取整到分, 由常驻 GTC 执行 ——
+    引擎**不再自己出 take_profit 卖单**, 改输出 `gtc_targets`。时间止损 20 交易日、`force_exit_dte_lte` 30 照旧;
+    这类保护性卖单带 `requires_gtc_reconciliation`, 须先对账并确认原 GTC 已解除占用再下。
+  - **下单前先存意图**: 每轮在临时目录用远端 `Main` 账本副本跑 `scripts/qqq_plan_b_execution.py`
+    (`snapshot` → `claim` → 用当前文件 SHA 把意图写回 GitHub 并确认 → 才提交券商 → `reconcile`)。
+    并发冲突或保存结果不明 → 重新读取对账, **当轮不发新单**。提交结果不明 → 保留 `ref_id` 先查券商, 不重下。
+    成交回写用 `apply --plan-b-live` + **券商稳定成交 ID** (不得每次重新生成)。
+  - **只有实际执行的那个任务提交订单**; 其他窗口只核对 QQQ 仓位和订单并报告, 避免多处提交。
+  - **公开账本不写**账户号、现金余额、凭据。
+  - ⚠️ `scripts/tp_reachability.py` 直接读 config 的 `take_profit_mult` (1.2), **没有方案 B 覆盖** ——
+    方案 B 下它算出的止盈距离偏近, 战报引用时须注明或按 1.30 手算。
+  - 下方「旧版常驻 GTC 规则」里的**查询陷阱** (勿用 `created_at_gte` 找 GTC 成交、判成交只看
+    `state`/`processed_quantity`) 与 **GTC 锁合约** (`closableQuantity: 0`) 两条是券商行为, **方案 B 下照样适用**;
+    止盈倍数、在手单列表等则以本条为准。
 
 - 🔔 **旧版 QQQ LEAP 常驻 GTC 规则（`plan_b_live` 关闭时适用）**:
   会话一天只醒 3 次、盲区 4h35m, 且 `evaluate_at` 本来就是「收盘前窗口一次不是盘中触价」,
   故止盈改由券商撮合连续监控。形态 `sell`+`close`+qty 1+`limit`+`gtc`+`regular_hours`。
-  - ✅ **现行限价档 = 成交价 × 1.20 向上取整到 0.01, 与引擎线一致 (单一止盈线)**。
-    在手五张 (2026-11-23 02:27 ET 盘前重挂, 全部 `queued` 待开盘转 `confirmed`):
+  - ⚠️ **本段止盈倍数 ×1.20 与下列在手单均为旧版历史记录**: 截至 2026-12-08 账本 `positions` 为空,
+    下列五张已不在手; 方案 B 用 ×1.30 (见上一条)。
+  - (旧版) **限价档 = 成交价 × 1.20 向上取整到 0.01, 与引擎线一致 (单一止盈线)**。
+    当时在手五张 (2026-11-23 02:27 ET 盘前重挂):
     **685C 20.84** (`6b03ecf8`) / **665C 16.71** (`6b03ecfc`) / **715C 20.66** (`6b03ed01`) /
     **755C 18.90** (`6b03ed05`) / **735C 14.66** (`6b03ed0a`)。五张全成交 +$1,536。
   - 📜 **沿革 (11-21 曾短暂改成 ×1.10, 11-23 改回)**: 11-21 用户「止盈还是20%, 我的意思是
@@ -321,7 +342,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 | `strategy/config.json` | 主策略与风控参数 (入场/出场/仓位/加仓/防御/宏观/熔断/`execution`) |
 | `strategy/screen.json` + `universe.json` | 个股池筛选标准 + 筛选产出的当前 100 股池 |
 | `strategy/weekly_calls.json` / `weekly_calls_live.json` | 周期权 paper 摩擦实测 / 实盘实验仓 |
-| `strategy/qqq_leap.json` | **QQQ LEAP call 轨道 (实盘)**: 入场跌≥2%+牛市过滤 / **三档梯子 `contract.ladder` = 148/85/330 DTE 各 1 张** (列表顺序即资金优先级, 用户可重排; 空则回落单档) / delta 0.30 带[0.25,0.40] / 止盈 +20% (bid ≥ 入场ask×1.20) / 20 交易日时间止损 / 不设价格止损 / 不设并持上限 / `funding_priority:1`。每字段的回测来源见文件内注释与 `strategy/proposals/qqq-leap-call.md` |
+| `strategy/qqq_leap.json` | **QQQ LEAP call 轨道 (实盘)**。⚠️ `plan_b_live:true` 时期限/delta 带/止盈倍数由引擎覆盖为方案 B 值 (180/90/365 · [0.25,0.35] · ×1.30), 下列为文件原值 = 旧版口径: 入场跌≥2%+牛市过滤 / **三档梯子 `contract.ladder` = 148/85/330 DTE 各 1 张** (列表顺序即资金优先级, 用户可重排; 空则回落单档) / delta 0.30 带[0.25,0.40] / 止盈 +20% (bid ≥ 入场ask×1.20) / 20 交易日时间止损 / 不设价格止损 / 不设并持上限 / `funding_priority:1`。每字段的回测来源见文件内注释与 `strategy/proposals/qqq-leap-call.md` |
 | `strategy/learning.json` / `learning_overnight.json` | 自学习边界、搜索网格、晋级标准 |
 | `strategy/sqqq_short.json` | **SQQQ 短期看跌轨道 (仅 paper)**: 入场 QQQ 单日 ≥+2.5% / 无趋势过滤 / 出场持满 **1 交易日无条件平** / `position_pct=10` / `environment:paper_only`。每个字段的回测来源见文件内注释与 `strategy/proposals/sqqq-short-qqq.py` |
 | `strategy/momentum.json` / `options.json` / `stocks.json` / `overnight.json` | 各实验轨道参数 |
@@ -342,7 +363,8 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 | `screen.py` | 个股池确定性筛选 (pool/rank/finalize) | 只决定"能买什么", 买卖时机仍由引擎定 |
 | `integrations.py` | 外部数据源 (Alpaca paper / FRED)、历史日线、宏观、新闻红旗 | ⚠️ **`quotes` 是 `delayed_sip` 延迟 15 分钟, 当日决策价必须走券商 `get_equity_quotes`**; 历史日线 `EQUITY_FEED=sip` |
 | `weekly_calls.py` | 周期权引擎, 支持 `single`/`vertical_spread`/`credit_put_spread` | 实盘现行 `single`; **只认 call** (`_pick_contract` 硬过滤 `type != "C"`) |
-| `qqq_leap.py` | **QQQ LEAP 轨道引擎** (`window`/`signal`/`apply`) | **两段式**: `window` 纯本地判信号+列出该取哪些合约; `signal` 需会话用 `--leap-chain` 传入**含 delta 的券商期权报价** (`integrations.py chains` 只落 {bid,ask} 无 delta)。**取数归会话、选档归引擎** (红线2)。止盈线在 `apply` 里按**实际成交价**重算 |
+| `qqq_leap.py` | **QQQ LEAP 轨道引擎** (`window`/`signal`/`apply`) | **两段式**: `window` 纯本地判信号+列出该取哪些合约; `signal` 需会话用 `--leap-chain` 传入**含 delta 的券商期权报价** (`integrations.py chains` 只落 {bid,ask} 无 delta)。**取数归会话、选档归引擎** (红线2)。止盈线在 `apply` 里按**实际成交价**重算。方案 B: `--plan-b`/`--plan-b-live` 开关, 覆盖逻辑在 `_config`, 档位逻辑在 `_plan_b_entry` |
+| `qqq_plan_b_execution.py` | **方案 B 订单意图与对账** (`snapshot`/`claim`/`reconcile`) | 不调券商不调 GitHub, 只改临时账本副本; 会话负责用当前文件 SHA 写回 Main 后才下单。快照须含全部分页的 positions/orders, 不得按标的过滤 |
 | `paper.py` | Alpaca 纸面执行器 (**仅 paper 环境**, 红线7) | 下单被拒逐单捕获**绝不中断整批**; 排队清单 `try/finally` 无论如何落盘; 同日卖+买冲突**保留卖单**; `_clamp_sell_qty` 防转空闸 |
 | `overnight.py` / `momentum.py` / `options_overlay.py` | 隔夜 / 动量轮动 / 备兑开仓引擎 | 后两者仅 paper |
 | `sqqq_short.py` | **SQQQ 短期看跌 QQQ 引擎** (`signal`) | **仅 paper**: `environment != paper_only` 即拒跑 (红线7 硬闸)。**信号源是 QQQ 不是 SQQQ** (第一版回测就错在这)。持有期 **1 个交易日无条件平**, 无止损无止盈。⚠️ 排在 **preclose** 而非 wrapup —— 口径是收盘买/次日收盘卖, 盘后下单会被排到次日开盘, 口径全错 |
@@ -359,7 +381,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 | `state/preclose_status.json` | 收盘前阶段完成标记, wrapup 据此判是否 fail-safe |
 | `state/learning.json` + `paper_positions.json` | 挑战者冠军/挑战者状态 + 纸面账本 |
 | `state/weekly_call_*positions.json` | 周期权双轨账本 (`round_trips` / `skip_log` 是摩擦数据, 勿删) |
-| `state/qqq_leap_positions.json` | **QQQ LEAP 轨道账本** (`positions` / `trades` / `round_trips` / `skip_log`); 当日信号产出在 `state/qqq_leap_last_orders.json` (`apply --context` 要用它) |
+| `state/qqq_leap_positions.json` | **QQQ LEAP 轨道账本** (`positions` / `trades` / `round_trips` / `skip_log`); 当日信号产出在 `state/qqq_leap_last_orders.json` (`apply --context` 要用它)。方案 B 另有 `plan_b_observation` (参考高点+首档基准) 与 `plan_b_order_intents` (下单意图去重: 键由角色+参考高点/档位/期限或合约等拼成, 每条带确定性 `ref_id`) |
 | `state/sqqq_short_positions.json` | **SQQQ 看跌轨道纸面账本** (与其他 paper 轨道同构, 回写复用 `signals.py apply`); `start_capital=10000` 刻意贴近实盘净值让数字可类比。⚠️ 回测是 100% 顺序满仓而本轨道 `position_pct=10`, **权益曲线要 ×10 才能与回测对比** |
 | `state/momentum_positions.json` / `overnight_positions.json` / `stock_positions.json` | 各轨道独立账本 |
 | `state/oneshot_tasks.json` | 一次性任务队列, `session.py brief` 会高亮 pending 项 |
