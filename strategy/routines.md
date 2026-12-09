@@ -282,7 +282,7 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 收口窗从回测的 15:40 提前到 **15:32 触发**: 会话从唤醒到跑 daily.py 要几分钟, 15:40 触发会被闸自己挡掉。
 | QQQ 盘中收口窗 | `CRON_TZ=America/New_York 32 15 * * 1-5` | 15:32 触发, 留 ~8 分钟取数/下单, 决策点落在 15:40 闸限之前 (闸限 = 收盘−20 分) |
 | 晨间核查 | `CRON_TZ=America/New_York 45 10 * * 1-5` | 原文沿用 ② |
-| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 45 17 * * 1-5` | 原文沿用 ① |
+| 收盘后收尾 + 战报 | `CRON_TZ=America/New_York 50 17 * * 1-5` | 原文沿用 ①; 2026-12-09 用户改 17:45→17:50 |
 
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
 `mcp__Robinhood_MCP__<同名工具>` (同一 Robinhood agent MCP, 只是连接器名不同)。
@@ -311,7 +311,7 @@ Claudeaqos · QQQ 方案 B 盘中窗口 (H7: 09:50..14:50 每小时 + 15:32 触�
 Claudeaqos 晨间核查。先执行: cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main && python3 scripts/session.py brief --window morning --workdir <sp> (<sp>=本会话 scratchpad)。照输出清单执行; 规则以 CLAUDE.md 硬性红线 + strategy/playbook.md 为准。清单里的 mcp__cash_printer__X 一律用 mcp__Robinhood_MCP__X。QQQ LEAP 的 GTC/持仓核对照 CLAUDE.md 方案 B 要点 (勿用 created_at_gte 找 GTC 成交)。本窗口不发新开仓单 (那是盘中每小时窗口的事)。休市或无动作无异常 → 静默结束。有回写则 push origin Main; 被拒 → push 工作分支开 PR。缺 Robinhood 工具 → 不做任何交易/撤单, 通知用户后结束。
 ```
 
-### 收盘后收尾 + 战报唤醒词 (17:45 ET)
+### 收盘后收尾 + 战报唤醒词 (17:50 ET)
 
 ```
 Claudeaqos 收盘后收尾 + 当日战报。先执行: cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main && python3 scripts/session.py brief --window main_run --workdir <sp> (<sp>=本会话 scratchpad)。照输出清单执行 (应为 daily.py --phase wrapup; 盘中窗口已写 state/preclose_status.json); 规则以 CLAUDE.md 硬性红线 + strategy/playbook.md 为准。清单里的 mcp__cash_printer__X 一律用 mcp__Robinhood_MCP__X。战报须汇总当日全部盘中窗口 (state/preclose_status.json 的 intraday_runs 与 journal/<date>-intraday-*.md), 并照跑 tp_reachability.py (有 LEAP 持仓时)。主跑 journal 完成标记写裸行 `status: completed`。push origin Main; 被拒 → push 工作分支开 PR。缺 Robinhood 工具 → 仍发战报但注明「券商侧未核对」。

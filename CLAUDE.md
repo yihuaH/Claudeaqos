@@ -84,7 +84,7 @@
 | **15:32** | **QQQ 盘中收口窗** | 同上; 15:32 触发让决策点落在 15:40 闸限前 (回测 H7 用的是 15:40) | `trig_018HLCFwY6FvWGp13RVW5fgP` |
 | ~~13:00 周一~~ | ~~周度股票池刷新~~ | 🔴 **已停用 2026-11-05** (`enabled=false`) —— `universe.json` 的唯一消费者 `signals.py` 已退役, 该任务纯空转 | `trig_01PvM5Mj89pokXgPwkMECZrd` |
 | ~~15:20~~ | ~~收盘前主跑~~ | 🔴 **退役 2026-12-09** (用户「原有主跑不要了」), 由盘中窗口替代; 盘中窗口写 `state/preclose_status.json` (phase=intraday) 使 wrapup 不退化 | ~~`trig_01PqeuvMEsyXbTKJQ7njyVcR`~~ (已查不到) |
-| 17:45 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口) | `trig_012a13MY819ZafkU6PsbESTM` |
+| 17:50 | 收盘后收尾 wrapup **+ 战报** | 纸面轨道 + 行情核对 + journal + 账本回写, **并发当日战报** (须汇总当日全部盘中窗口); 2026-12-09 用户改 17:45→17:50 | `trig_012a13MY819ZafkU6PsbESTM` |
 
 📈 **为什么改成盘中每小时** (回测 `strategy/proposals/qqq-planb-intraday-vs-daily.py`, `journal/2026-12-09-planb-intraday-backtest.md`):
 每张合约期望与每日一次持平 (±0.7pp 噪声级), 信号 +18% (多抓「盘中跌破、收盘前收回」的档), 同档入场价贵 0.31%,
@@ -102,7 +102,7 @@
 | ~~收盘前主跑~~ (退役 2026-12-09) | ~~`CRON_TZ=America/New_York 20 15 * * 1-5`~~ |
 | QQQ 盘中每小时 | `CRON_TZ=America/New_York 50 9-14 * * 1-5` |
 | QQQ 盘中收口窗 | `CRON_TZ=America/New_York 32 15 * * 1-5` |
-| 收盘后 wrapup | `CRON_TZ=America/New_York 45 17 * * 1-5` |
+| 收盘后 wrapup | `CRON_TZ=America/New_York 50 17 * * 1-5` (2026-12-09 改 17:50) |
 
 从此 ET 时刻全年固定, 春秋两次切换都不再漂。
 ⚠️ 以后**新建或修改**任何定时任务一律带该前缀; 看到不带前缀的就是漏了。
