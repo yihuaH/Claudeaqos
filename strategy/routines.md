@@ -288,10 +288,11 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
 `mcp__Robinhood_MCP__<同名工具>` (同一 Robinhood agent MCP, 只是连接器名不同)。
 
-### 盘中每小时唤醒词 (两条任务同一正文)
+### 盘中每小时唤醒词 (`trig_01RLnUxzyUsKP1JpMYAbUfyJ` 现行正文; 2026-12-09 加 SGOV 4b 段)
 
 ```
-Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务; 2026-12-09 用户批准, 自动下单)。
+Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务; 2026-12-09 用户批准, 自动下单) + SGOV 闲置现金停放 (2026-12-09 用户「用SGOV吧」)。
+🔇 静默规则 (用户 2026-12-09「如果没有下单就不发消息」): 本轮若没有下单、成交、撤单或异常 → 最终回复**完全不写文字** (不写总结、不写「无事」、不写下次时间)。只有下单/成交/撤单/异常/缺工具时才发报告。
 仓库 > 唤醒词: 规则以 CLAUDE.md 硬性红线 + README「QQQ V2 方案 B」为准。若会话处于 plan mode: 只读核实后 ExitPlanMode 请批准并报告延迟。
 0) cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main。开市时间以 daily.py 的开市时间闸为准 (Alpaca 交易日历, 开盘后/收盘前各 30 分钟不跑, 自动处理休市日与半日市): plan.json 的 stopped 以「盘中开市时间闸」开头 → 静默结束, 不发报告。
 1) 必须有 Robinhood 工具 (mcp__Robinhood_MCP__* 或 mcp__cash_printer__*), 缺 → 不交易, 通知用户后结束。账户只用 802095265。
@@ -299,15 +300,15 @@ Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务
 3) 报价存 <sp>/q.json ({"QQQ": last_trade_price, "SGOV": last_trade_price}), 券商正股持仓映射存 <sp>/pos.json, 然后跑:
    python3 scripts/daily.py --phase intraday --date <今天ET> --portfolio-value <total_value> --buying-power <buying_power> --cash <cash> --positions <sp>/pos.json --quotes <sp>/q.json --workdir <sp>/intra-<HHMM> --out <sp>/intra-<HHMM>/plan.json
 4) 看 plan.json 的 qqq_leap.resolved:
-   · no_action → 无事。只提交 state/ 的变化 (preclose_status.json 与 plan_b_observation), 不发报告。
+   · no_action → 方案 B 无事 (仍须看 4b 的 SGOV 停放)。只提交 state/ 的变化 (preclose_status.json 与 plan_b_observation); 4b 也无单 → 不发报告 (按静默规则, 最终回复不写任何文字)。
    · needs_session_chain → 按 need_chain 区间用 get_option_instruments + get_option_quotes 取**含 delta** 的券商报价, 存为 {"QQQ": {OCC: {bid, ask, delta, ...}}}, 加 --leap-chain 重跑第 3 步。
-   · signaled → 照 README 方案 B 协议: qqq_plan_b_execution.py snapshot → claim → 用当前文件 SHA 把意图写回 Main 并确认成功 → 才 review→place 单腿限价 (红线9 auto_buys, 不等用户; 提交开仓单时若 ET 时刻已过 plan.intraday_gate.allowed 的上限 → 本轮不发新开仓单, 出场类照下) → reconcile → 成交后 apply --plan-b-live → 按 gtc_targets 挂 ×1.30 GTC。买单以实时 min(buying_power, cash) 为上限, 不够整张跳过不缩量。保护性卖单 (时间止损/DTE 兜底) 先撤该合约 GTC 再下。保存结果不明或并发冲突 → 重新对账, 本轮不发新单; 提交结果不明 → 保留 ref_id 先查券商, 不重下。place 被平台拦截 → 不重试, 写 state/pending_option_orders.json 并通知。
-4b) SGOV 闲置现金停放 (用户 2026-12-09「用SGOV吧」, strategy/cash_park.json): 看 plan.json 的 place_now.cash_park_sells / cash_park_buys (若 signaled 是在补链重跑之后才出, 以最后一次 plan 为准)。
-   · cash_park_sells 非空 → **先于任何期权买单**下 SGOV 卖单 (market + regular_hours + quantity, gfd), 确认 filled 后重新 get_portfolio, 以新的实时 min(buying_power, cash) 按梯子顺序逐张判期权买单, 不够的整张跳过不缩量 (绝不借钱)。
-   · cash_park_buys 非空 (只会在当日最后窗口且方案 B 本轮无开仓时出现) → 先确认 get_option_orders 无未成交期权买单, 再重新取 min(buying_power, cash); dollar_amount ≤ 它才下 (market + regular_hours + dollar_amount, gfd), 否则整单跳过。
+   · signaled → 照 README 方案 B 协议: qqq_plan_b_execution.py snapshot → claim → 用当前文件 SHA 把意图写回 Main 并确认成功 → (若 4b 有 SGOV 卖单, 先执行 4b 的变现) → 才 review→place 单腿限价 (红线9 auto_buys, 不等用户; 提交开仓单时若 ET 时刻已过 plan.intraday_gate.allowed 的上限 → 本轮不发新开仓单, 出场类照下) → reconcile → 成交后 apply --plan-b-live → 按 gtc_targets 挂 ×1.30 GTC。买单以实时 min(buying_power, cash) 为上限, 不够整张跳过不缩量。保护性卖单 (时间止损/DTE 兜底) 先撤该合约 GTC 再下。保存结果不明或并发冲突 → 重新对账, 本轮不发新单; 提交结果不明 → 保留 ref_id 先查券商, 不重下。place 被平台拦截 → 不重试, 写 state/pending_option_orders.json 并通知。
+4b) SGOV 闲置现金停放 (strategy/cash_park.json): 看最后一次 plan.json 的 place_now.cash_park_sells / cash_park_buys。
+   · cash_park_sells 非空 → **先于任何期权买单**下 SGOV 卖单 (market + regular_hours + 按 quantity, gfd), 确认 filled 后重新 get_portfolio, 以新的实时 min(buying_power, cash) 按梯子顺序逐张判期权买单, 不够的整张跳过不缩量 (绝不借钱)。
+   · cash_park_buys 非空 (只在当日最后窗口且方案 B 本轮无开仓时出现) → 先确认 get_option_orders 无未成交期权买单, 再重新取 min(buying_power, cash); dollar_amount ≤ 它才下 (market + regular_hours + dollar_amount, gfd), 否则整单跳过。
    · 成交后 python3 scripts/cash_park.py apply --date <今天> --fills <[{order_id, side, symbol, qty, price, purpose}]> 回写 state/cash_park_positions.json。SGOV 买卖算「下单」, 要报告。
 5) 有下单/成交/撤单/异常 → 写侧记 journal/<date>-intraday-<HHMM>.md (完成标记写成带 bullet 的 `- status: completed`), 按 CLAUDE.md 报告格式 (════ 分界线开头) 发执行报告并点名旗标项。
-6) commit + push origin Main; 被拒 → push 工作分支并开 PR, 在报告里说明。公开文件不写账户号与现金余额。
+6) commit + push origin Main; 被拒 → push 工作分支并开 PR, 在报告里说明 (push 被拒属异常, 要报告)。公开文件不写账户号与现金余额。
 ```
 
 ### 晨间核查唤醒词 (10:45 ET)
