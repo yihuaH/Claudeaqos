@@ -2,7 +2,7 @@
   "date": "2026-12-10",
   "phase": "intraday",
   "status": "completed",
-  "generated_at": "2026-12-10T17:18:03+00:00",
+  "generated_at": "2026-12-10T17:19:33+00:00",
   "intraday_runs": [
     {
       "at": "2026-12-10T15:02:43+00:00",
@@ -48,6 +48,20 @@
     },
     {
       "at": "2026-12-10T17:18:03+00:00",
+      "ok": true,
+      "fatal": null,
+      "anomalies": 0,
+      "leap_resolved": "signaled"
+    },
+    {
+      "at": "2026-12-10T17:19:23+00:00",
+      "ok": true,
+      "fatal": null,
+      "anomalies": 1,
+      "leap_resolved": "needs_session_chain"
+    },
+    {
+      "at": "2026-12-10T17:19:33+00:00",
       "ok": true,
       "fatal": null,
       "anomalies": 0,
