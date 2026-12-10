@@ -29,7 +29,7 @@ g = {"__name__": "m", "REARM": 0}
 os.environ["START"] = "2016-06-01"
 exec(compile(src, "sweep", "exec"), g)
 print(f"KAPPA={g['KAPPA']:.2f}")
-for start in ("2016-06-01", "2023-12-10", "2025-12-10"):
+for start in (os.environ.get("STARTS") or "2016-06-01,2023-12-10,2025-12-10").split(","):
     g["START"] = start
     g["yrs"] = (_D.fromisoformat(g["dates"][-1]) - _D.fromisoformat(start)).days / 365.25
     print(f"\n== 起点 {start} ({g['yrs']:.1f} 年) ==")
