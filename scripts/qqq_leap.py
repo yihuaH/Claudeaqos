@@ -586,6 +586,24 @@ def cmd_signal(a):
     diags, taken = {}, set()
 
     open_tenors = (d.get("plan_b") or {}).get("open_tenors")
+    # 方案 B 张数随净值放大 (用户 2026-12-10「10k起步，每多5k多买一张」「$15k 时 180 天买 2 张，
+    # $20k 时 180 和 90 各两张，$25k 90 180 365 各两张」): 本信号总张数
+    # N = base_contracts + floor((净值 − base_equity_usd) / step_usd), 最少 base_contracts;
+    # 按 ladder 顺序 (180→90→365) 轮流分配为各期限的配额。
+    # 资金闸按「张」逐轮判: 第 1 轮每期限 1 张, 第 2 轮再各 1 张 …, 买不起的那一张跳过、后面的继续判;
+    # 各期限最终合成**一张订单** (contracts = 分到的张数)。执行时若实时现金不够整单, 整单跳过不缩量。
+    psz = cfg["contract"].get("plan_b_sizing") if (a.plan_b and laddered) else None
+    quotas = None
+    if psz:
+        base_n = int(psz["base_contracts"])
+        extra = max(0, int((pv - float(psz["base_equity_usd"])) // float(psz["step_usd"])))
+        total_n = base_n + extra
+        tags_all = [f"dte~{r['target_dte_calendar']}" for r in rungs]
+        quotas = {t: total_n // len(tags_all) + (1 if i < total_n % len(tags_all) else 0)
+                  for i, t in enumerate(tags_all)}
+        out["plan_b_sizing"] = {"portfolio_value": round(pv, 2), "total_contracts": total_n,
+                                "quotas": quotas, "rule": psz.get("_note")}
+    pending = []
     for rung in rungs:
         tag = (f"dte~{rung['target_dte_calendar']}" if rung else "single")
         if open_tenors is not None and tag not in open_tenors:
@@ -643,6 +661,10 @@ def cmd_signal(a):
 
         # --- 防杠杆闸 (红线3 / 红线9③): 本档单笔超 cap → 该档整单跳过**不缩量** ---
         limit_price = round(pick["ask"] * buy_factor, 2)
+        if quotas is not None:
+            pending.append(dict(tag=tag, pick=pick, per=per, limit_price=limit_price,
+                                unit=round(limit_price * 100, 2), quota=quotas[tag], got=0))
+            continue
         cost = round(qty * limit_price * 100, 2) if a.plan_b else qty * per
         if cost > avail:
             out["skips"].append({
@@ -676,6 +698,47 @@ def cmd_signal(a):
             "sizing_note": tier_note,
             "cap_remaining_after": round(avail, 2),
         })
+
+    if quotas is not None:
+        rounds = max((c["quota"] for c in pending), default=0)
+        for r in range(rounds):
+            for c in pending:
+                if c["got"] >= c["quota"]:
+                    continue
+                if c["unit"] > avail:
+                    out["skips"].append({
+                        "stage": "entry", "rung": c["tag"], "occ": c["pick"]["occ"], "unit": r + 1,
+                        "reason": f"insufficient_buying_power(cost={c['unit']:.0f},avail={avail:.0f})",
+                        "funding_gate": dict(out["funding_gate"], available_at_this_rung=round(avail, 2)),
+                        "_why": "按张轮流过资金闸: 这一张买不起 → 跳过, 后面的期限/张数仍各自判, 不借钱"})
+                    continue
+                c["got"] += 1
+                avail -= c["unit"]
+        for c in pending:
+            if not c["got"]:
+                continue
+            pick, qty = c["pick"], c["got"]
+            cost = round(qty * c["limit_price"] * 100, 2)
+            out["buys"].append({
+                "occ": pick["occ"], "action": "buy_to_open", "structure": "single",
+                "rung": c["tag"], "contracts": qty, "underlying": u,
+                "strike": pick["meta"]["strike"], "expiry": pick["meta"]["expiry"],
+                "delta": pick["delta"], "dte": pick["dte"],
+                "spread_pct": pick["spread_pct"],
+                "bid": pick["bid"], "ask": pick["ask"], "mid": round(pick["mid"], 4),
+                "per_contract_usd": c["per"], "total_cost_usd": cost,
+                "pct_of_portfolio": round(cost / pv * 100, 2),
+                "order_type": "limit", "time_in_force": "gfd",
+                "est_price": round(pick["ask"], 2),
+                "limit_price": c["limit_price"],
+                "_limit_note": f"limit = ask × {buy_factor} (单腿; 多腿被 Robinhood API 400 拒)",
+                "take_profit_line": round(pick["ask"] * float(ex["take_profit_mult"]), 4),
+                "entry_spot": round(d["price"], 4),
+                "entry_day_return_pct": round(d["day_return_pct"], 3),
+                "quota": c["quota"],
+                "sizing_note": "方案 B 张数随净值放大: 配额见 plan_b_sizing, 按张轮流过资金闸",
+                "cap_remaining_after": round(avail, 2),
+            })
 
     out["chain_diag"] = diags if laddered else diags.get("single")
     _emit(out, a.out)
@@ -778,8 +841,8 @@ def _apply_fills(a):
             trade["fill_id"] = fill_id
             if side == "buy":
                 entry = ctx.get("plan_b") or {}
-                if entry.get("date") != today or entry.get("blocked") or qty != 1:
-                    raise SystemExit("开仓必须使用当日有效阶梯信号，每笔 1 张")
+                if entry.get("date") != today or entry.get("blocked") or qty < 1:
+                    raise SystemExit("开仓必须使用当日有效阶梯信号")
                 key = (entry["reset_high"], entry["rung"], today)
                 prior = led.get("plan_b_entry") or {}
                 previous = (prior.get("reset_high", 0), prior.get("rung", 0), prior.get("date", ""))
@@ -793,14 +856,18 @@ def _apply_fills(a):
                     if not reconciled_same_day:
                         raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
                 completed = prior.get("filled_occs", []) if key == previous else []
-                if occ in completed or price > ctx_buys[occ]["limit_price"]:
+                done_qty = dict((prior.get("filled_qty") or {o: 1 for o in completed})) if key == previous else {}
+                planned = int(ctx_buys[occ].get("contracts", 1))
+                if done_qty.get(occ, 0) + qty > planned or price > ctx_buys[occ]["limit_price"]:
                     raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
+                done_qty[occ] = done_qty.get(occ, 0) + qty
                 if not older_rung:
                     tenors = prior.get("filled_tenors", []) if key == previous else []
                     tenor = (ctx_buys.get(occ) or {}).get("rung")
                     led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
-                                           "filled_occs": [*completed, occ],
-                                           "filled_tenors": [*tenors, *([tenor] if tenor else [])]}
+                                           "filled_occs": [*completed, *([] if occ in completed else [occ])],
+                                           "filled_qty": done_qty,
+                                           "filled_tenors": [*tenors, *([tenor] if tenor and tenor not in tenors else [])]}
         trades.append(trade)
         if side == "buy":
             c = ctx_buys.get(occ, {})

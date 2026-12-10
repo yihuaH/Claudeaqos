@@ -135,7 +135,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
 
 | 轨道 | 环境 | 状态 | 开关 |
 |---|---|---|---|
-| **QQQ LEAP call 方案 B** (距参考高点每回撤 2% 为一档 → **180/90/365 DTE 各买 1 张** delta 0.30 带[0.25,0.35] / +30% GTC 止盈) | 实盘 | ✅ **active —— 唯一在跑的买入轨道 (2026-12-08 切换)** | `qqq_leap.json enabled` + `plan_b_live:true` + `funding_priority:1` + `contract.ladder` |
+| **QQQ LEAP call 方案 B** (距参考高点每回撤 2% 为一档 → **180/90/365 DTE 起步各 1 张, 净值每比 $10k 多 $5k 多 1 张 (180→90→365 轮流)** delta 0.30 带[0.25,0.35] / +30% GTC 止盈) | 实盘 | ✅ **active —— 唯一在跑的买入轨道 (2026-12-08 切换)** | `qqq_leap.json enabled` + `plan_b_live:true` + `funding_priority:1` + `contract.ladder` |
 | └ ⚠️ 牛市过滤已关 (2026-11-05 用户「照改照买」) | 实盘 | 方案 B 下入场只看回撤档位; `entry.daily_return_pct_max` (−2%) **不参与** (仅旧版入口用) | `qqq_leap.json entry.require_close_above_sma200=false` |
 | **SGOV 闲置现金停放** (当日最后盘中窗口把 min(bp,cash)−$200 买入 SGOV; 方案 B 出信号且现金不够 → 先卖 SGOV 补缺口 ×1.01 再买期权; 方案 B 资金闸看到「现金 + SGOV 市值×0.995」) | 实盘 | ✅ **active (2026-12-09 用户「用SGOV吧」)**; 不是买入轨道, 期权永远优先; 除息月底下跌**不躲** (分红等额, 躲反而多付点差/少拿利息) | `cash_park.json enabled` · 账本 `state/cash_park_positions.json` (position_check 合并核对) |
 | RSI-2 均值回归 (主策略, ETF+个股) | 实盘 | 🔴 **已退役 2026-11-05** | `config.json enabled=false` |
@@ -211,6 +211,14 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
     (`snapshot` → `claim` → 用当前文件 SHA 把意图写回 GitHub 并确认 → 才提交券商 → `reconcile`)。
     并发冲突或保存结果不明 → 重新读取对账, **当轮不发新单**。提交结果不明 → 保留 `ref_id` 先查券商, 不重下。
     成交回写用 `apply --plan-b-live` + **券商稳定成交 ID** (不得每次重新生成)。
+  - **张数随净值放大 (2026-12-10 用户「10k起步，每多5k多买一张」「$15k 时 180 天买 2 张，$20k 时 180 和 90 各两张，$25k 90 180 365 各两张」)**:
+    每信号总张数 N = 3 + floor((净值 − $10k) / $5k) (最少 3), 按 180→90→365 轮流分成各期限配额
+    (`qqq_leap.json contract.plan_b_sizing`; 引擎输出 `plan_b_sizing` 与每单 `quota`)。资金闸**按张逐轮**判
+    (第 1 轮各 1 张, 第 2 轮再各 1 张…, 买不起的那张跳过、后面的继续), 各期限合成**一张订单** (`contracts` = 分到的张数);
+    执行时实时现金不够整单 → **整单跳过不缩量** (执行器 `current cash is insufficient for the whole order`)。
+    执行器只接受 `contracts ≤ quota`; 回写按 `plan_b_entry.filled_qty` 逐合约累计, 超计划张数拒写。同 OCC 多张 → 一张 GTC 覆盖全部张数。
+    ⚠️ 这是**用户知情选择的 sizing 放大** (不是自学习, 红线8); 回测 `strategy/proposals/qqq-planb-sizing-scale.py`
+    「10k起每+5k共+1张(轮流)」: 近 3 年年化约 +164%~+271% vs 现行 +76%~+106%, 盯市最大回撤约 −62%~−67% vs −24%~−40%。
   - **同档续买 + 先买后挂 (2026-12-10 用户「改吧，把剩下两张补上」「执行的时候先把3张买的先买了，然后再挂3张止盈单」)**:
     首张成交后引擎会把该档记为已消耗, 但当日现价仍在同一档时输出 `plan_b.continuing=true` + `open_tenors`,
     只补未认领/未成交的期限 (隔日不续买)。执行顺序: **同一信号的买单逐张 claim→写回→下单→对账全部做完, 再统一挂各张 ×1.30 GTC 止盈**。

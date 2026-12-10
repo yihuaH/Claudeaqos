@@ -59,7 +59,7 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stderr or result.stdout)
         return result.stdout
 
-    def signal(self, cash=10000, driver=False):
+    def signal(self, cash=10000, driver=False, pv=10000):
         if driver:
             args = ["--plan-only", "--qqq-plan-b-ledger", self.ledger, "--qqq-plan-b-bars", self.bars,
                     "--workdir", self.root, "--leap-chain", self.chain]
@@ -69,7 +69,7 @@ class PlanBTests(unittest.TestCase):
         if cash is not None:
             args += ["--cash", cash]
         self.run_cli("daily" if driver else "qqq_leap", *args, "--quotes", self.quotes,
-                     "--date", self.today, "--portfolio-value", 20000, "--buying-power", 15000,
+                     "--date", self.today, "--portfolio-value", pv, "--buying-power", 15000,
                      "--out", self.output)
         return json.loads(self.output.read_text(encoding="utf-8"))
 
@@ -100,6 +100,36 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual([b["occ"] for b in result["buys"]], self.occs)
         self.assertTrue(all(b["contracts"] == 1 for b in result["buys"]))
         self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_sizing_scales_with_net_value_round_robin(self):
+        # 用户 2026-12-10: $10k 3 张; $15k 180 天 2 张; $20k 180/90 各 2 张; $25k 各 2 张
+        for pv, want in ((10571, [1, 1, 1]), (14999, [1, 1, 1]), (15000, [2, 1, 1]),
+                         (20000, [2, 2, 1]), (25000, [2, 2, 2]), (30000, [3, 2, 2]), (6000, [1, 1, 1])):
+            result = self.signal(pv=pv, cash=100000)
+            self.assertEqual([b["rung"] for b in result["buys"]], ["dte~180", "dte~90", "dte~365"], pv)
+            self.assertEqual([b["contracts"] for b in result["buys"]], want, pv)
+            self.assertEqual(result["plan_b_sizing"]["total_contracts"], sum(want))
+            for b in result["buys"]:
+                self.assertEqual(b["total_cost_usd"], round(b["contracts"] * b["limit_price"] * 100, 2))
+
+    def test_sizing_cash_gate_is_per_contract_in_rounds(self):
+        # 6 张配额, 每张 $1,005; 现金只够 4 张 → 第 1 轮三期限各 1, 第 2 轮只有 180 再加 1
+        result = self.signal(pv=25000, cash=4100)
+        self.assertEqual([b["contracts"] for b in result["buys"]], [2, 1, 1])
+        skipped = [s for s in result["skips"] if s["reason"].startswith("insufficient_buying_power")]
+        self.assertEqual([(s["rung"], s["unit"]) for s in skipped], [("dte~90", 2), ("dte~365", 2)])
+        # 只够 2 张 → 180 与 90 各 1, 365 跳过
+        result = self.signal(pv=25000, cash=2100)
+        self.assertEqual([(b["rung"], b["contracts"]) for b in result["buys"]], [("dte~180", 1), ("dte~90", 1)])
+
+    def test_multi_contract_fill_applies_and_caps_quantity(self):
+        self.signal(pv=15000)
+        fill = dict(self.buy(0), qty=2)
+        self.apply([fill])
+        led = json.loads(self.ledger.read_text(encoding="utf-8"))
+        self.assertEqual(led["positions"][self.occs[0]]["contracts"], 2)
+        self.assertEqual(led["plan_b_entry"]["filled_qty"], {self.occs[0]: 2})
+        self.apply([dict(self.buy(0), fill_id="extra", qty=1)], ok=False)
 
     def test_first_observation_does_not_backfill_crossed_rungs(self):
         self.ledger.unlink()
@@ -217,7 +247,7 @@ class PlanBTests(unittest.TestCase):
         cfg.pop("plan_b_live", None)
         args = ("signal", "--plan-b-live", "--ledger", self.ledger, "--config", path,
                 "--historicals", self.bars, "--quotes", self.quotes, "--chain", self.chain,
-                "--date", self.today, "--portfolio-value", 20000, "--buying-power", 15000,
+                "--date", self.today, "--portfolio-value", 10000, "--buying-power", 15000,
                 "--cash", 10000, "--out", self.output)
         self.write(path, cfg)
         self.run_cli("qqq_leap", *args, ok=False)
