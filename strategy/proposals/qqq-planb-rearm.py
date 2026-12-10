@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""方案 B 档位「无持仓 + 回升后再跌」重新可用 vs 现行 (只在创新高时清零)。仅研究用, 不产生订单 (红线2)。
+
+起因: 用户 2026-12-10「如果有持仓算用掉, 如果涨上去又跌下来, 并且没有持仓, 是不是应该再次买入」。
+REARM 规则: 某次检查时若方案 B **没有任何未平仓合约**, 且当前所在档 < 已消耗档 (价格已回升到更浅的档),
+则把已消耗档降为当前档; 之后再跌进更深的档即视为新档买入。其余规则与现行相同。
+持仓判定按日: 某笔在其出场日 (含) 之前都算持有 (偏保守, 不会在出场当天就重新开放)。
+依赖同目录 qqq-planb-param-sweep.py。用法: python3 -I strategy/proposals/qqq-planb-rearm.py <数据目录> <KAPPA, 0=校准>
+"""
+import pathlib, sys, os, statistics
+from datetime import date as _D
+HERE = pathlib.Path(__file__).resolve().parent
+sys.argv = ["x", sys.argv[1], "none", sys.argv[2]]
+src = open(HERE / "qqq-planb-param-sweep.py").read().split("SECTIONS = {")[0]
+old = "                go = rung and rung > consumed"
+new = """                if REARM and rung < consumed and all(t["i"] + t["held"] < i for t in trades):
+                    consumed = rung
+                go = rung and rung > consumed"""
+assert old in src
+src = src.replace(old, new)
+g = {"__name__": "m", "REARM": False}
+os.environ["START"] = "2016-06-01"
+exec(compile(src, "sweep", "exec"), g)
+print(f"KAPPA={g['KAPPA']:.2f}")
+for start in ("2016-06-01", "2023-12-10", "2025-12-10"):
+    g["START"] = start
+    g["yrs"] = (_D.fromisoformat(g["dates"][-1]) - _D.fromisoformat(start)).days / 365.25
+    print(f"\n== 起点 {start} ({g['yrs']:.1f} 年) ==")
+    print("规则                信号/年 张/年  均值%  中位%  止盈%  亏≥50% | 不限现金$/年 | $10k留账户 年化$  最大回撤$ 回撤%  跳过 | 压力(非止盈≤-70%) 年化$  回撤$")
+    for name, rearm in (("现行(新高才清零)", False), ("无持仓+回升再跌可买", True)):
+        g["REARM"] = rearm; g["_set"](TP=1.30, MAXHOLD=20, MODE="rung", REFWIN=None)
+        sigs = g["run"]([180, 90, 365], .30); ts = g["_trades"](sigs); y = g["yrs"]
+        p = sorted(t["pnl"] * 100 for t in ts)
+        a = g["_port"](sigs, 10000, True); s = g["_port"](sigs, 10000, True, True)
+        print(f"{name:18s} {len(sigs)/y:6.1f} {len(ts)/y:6.1f} {statistics.mean(p):+6.1f} {statistics.median(p):+6.1f} "
+              f"{sum(t['why']=='take_profit' for t in ts)/len(ts)*100:5.0f} {sum(x<=-50 for x in p)/len(p)*100:6.1f} | "
+              f"{sum(t['usd'] for t in ts)/y:+12,.0f} | {a[0]:+12,.0f} {a[1]:+10,.0f} {a[2]*100:5.1f}% {a[4]:4d} | {s[0]:+12,.0f} {s[1]:+8,.0f}", flush=True)
