@@ -107,8 +107,34 @@ def _plan_b_entry(a, led, price):
     if not watermark:
         out["blocked"] = "plan_b_initial_baseline"
     elif not rung or rung <= consumed:
-        out["blocked"] = "plan_b_rung_not_new"
+        # 同一信号续买 (用户 2026-12-10「改吧，把剩下两张补上」): 当日该档已成交至少一张后,
+        # 只要现价仍在同一档 (同一参考高点), 尚未认领/成交的期限可继续买, 已占用的期限不重复。
+        open_tenors = []
+        if (rung and rung == filled_rung and filled_rung > baseline
+                and prior.get("date") == a.date):
+            taken = _plan_b_taken_tenors(led, prior, reset_high, rung)
+            open_tenors = sorted(PLAN_B_TENORS - taken)
+        if open_tenors:
+            out.update(continuing=True, open_tenors=open_tenors)
+        else:
+            out["blocked"] = "plan_b_rung_not_new"
     return out
+
+
+PLAN_B_TENORS = {"dte~90", "dte~180", "dte~365"}
+_DEAD_INTENT = {"cancelled", "rejected", "failed", "voided"}
+
+
+def _plan_b_taken_tenors(led, prior, reset_high, rung):
+    """该档已占用的期限: 账本记录的已成交期限 + 未失败的下单意图 (键与执行器同构)。"""
+    taken = set(prior.get("filled_tenors") or [])
+    prefix = f"buy:{Decimal(str(float(reset_high))).normalize()}:{rung}:"
+    for key, intent in (led.get("plan_b_order_intents") or {}).items():
+        if not key.startswith(prefix):
+            continue
+        if intent.get("status") not in _DEAD_INTENT or intent.get("processed_quantity"):
+            taken.add(key[len(prefix):])
+    return taken
 
 
 def _gtc_order(occ, pos, multiplier):
@@ -559,8 +585,13 @@ def cmd_signal(a):
     buy_factor = float(cfg["contract"].get("buy_limit_factor", 1.0))
     diags, taken = {}, set()
 
+    open_tenors = (d.get("plan_b") or {}).get("open_tenors")
     for rung in rungs:
         tag = (f"dte~{rung['target_dte_calendar']}" if rung else "single")
+        if open_tenors is not None and tag not in open_tenors:
+            out["skips"].append({"stage": "entry", "rung": tag, "reason": "plan_b_tenor_already_taken",
+                                 "_why": "同一档同一参考高点下该期限已认领或已成交, 只补其余期限"})
+            continue
         pick, skip, diag = _pick(chain, cfg, d["price"], today, rung)
         diags[tag] = diag
         if pick is None:
@@ -765,8 +796,11 @@ def _apply_fills(a):
                 if occ in completed or price > ctx_buys[occ]["limit_price"]:
                     raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
                 if not older_rung:
+                    tenors = prior.get("filled_tenors", []) if key == previous else []
+                    tenor = (ctx_buys.get(occ) or {}).get("rung")
                     led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
-                                           "filled_occs": [*completed, occ]}
+                                           "filled_occs": [*completed, occ],
+                                           "filled_tenors": [*tenors, *([tenor] if tenor else [])]}
         trades.append(trade)
         if side == "buy":
             c = ctx_buys.get(occ, {})

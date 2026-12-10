@@ -192,6 +192,26 @@ class PlanBExecutionTests(unittest.TestCase):
         self.plan["plan_b"].update(rung=5, consumed_rung=4)
         self.assertIsNotNone(self.claim())
 
+    def test_same_rung_continuation_claims_only_open_tenors(self):
+        self.plan["plan_b"].update(consumed_rung=4, continuing=True, open_tenors=["dte~90", "dte~365"])
+        self.assertIsNotNone(self.claim())
+        self.ledger["plan_b_order_intents"].clear()
+        self.plan["plan_b"]["open_tenors"] = ["dte~365"]
+        with self.assertRaisesRegex(ValueError, "no valid new Plan B rung"):
+            self.claim()
+
+    def test_submission_receipt_may_carry_broker_reference(self):
+        intent = self.claim()
+        receipt = self.receipt(intent["broker_order"], state="unconfirmed")
+        receipt["ref_id"] = "01a260f5-9a92-76fc-9d85-f53a20fd0728"
+        with self.assertRaisesRegex(ValueError, "matching reference|different reference"):
+            reconcile(deepcopy(self.ledger), intent["key"], receipt)
+        reconcile(self.ledger, intent["key"], receipt, submission_response=True)
+        filled = self.receipt(intent["broker_order"])
+        filled["ref_id"] = receipt["ref_id"]
+        reconcile(self.ledger, intent["key"], filled)
+        self.assertEqual(self.ledger["plan_b_order_intents"][intent["key"]]["status"], "filled")
+
     def test_later_rung_does_not_buy_against_untracked_sell(self):
         self.snapshot["working_orders"] = [{"id": ORDER, "option_id": OPTION, "side": "sell"}]
         with self.assertRaisesRegex(ValueError, "untracked working sell"):

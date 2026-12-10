@@ -21,7 +21,7 @@ from signals import load_json, save_json
 
 EASTERN = ZoneInfo("America/New_York")
 ORDER_FIELD = {"buy": "buys", "take_profit": "gtc_targets", "protective": "sells"}
-WORKING = {"queued", "confirmed", "partially_filled", "pending_cancelled"}
+WORKING = {"unconfirmed", "queued", "confirmed", "partially_filled", "pending_cancelled"}
 TERMINAL = {"filled", "cancelled", "rejected", "failed", "voided"}
 TENORS = {"dte~90", "dte~180", "dte~365"}
 USD_PER_CONTRACT_FEE_RESERVE = Decimal("1")
@@ -212,8 +212,9 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
 
     if role == "buy":
         entry = plan["plan_b"]
+        continuing = entry.get("continuing") is True and order["rung"] in (entry.get("open_tenors") or [])
         if (not plan.get("entry_signal") or entry.get("blocked") or entry["date"] != day
-                or entry["rung"] <= entry["consumed_rung"] or qty != 1
+                or (entry["rung"] <= entry["consumed_rung"] and not continuing) or qty != 1
                 or order["rung"] not in TENORS or order["action"] != "buy_to_open"
                 or order["time_in_force"] != "gfd"):
             raise ValueError("no valid new Plan B rung for this buy")
@@ -232,7 +233,7 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
             raise ValueError("current cash is insufficient for the whole order")
         if limit_at_tick(price, instrument["min_ticks"]) != price:
             raise ValueError("engine buy limit is not accepted on the broker price grid")
-        buy_context = {k: order[k] for k in ("occ", "limit_price", "delta", "dte", "spread_pct", "entry_spot",
+        buy_context = {k: order[k] for k in ("occ", "rung", "limit_price", "delta", "dte", "spread_pct", "entry_spot",
                                              "entry_day_return_pct") if k in order}
         context = {"plan_b": entry, "simulation_only": False, "buys": [buy_context]}
         side, effect, reason = "buy", "open", "plan_b_entry"
@@ -292,7 +293,10 @@ def reconcile(ledger, key, receipt, *, submission_response=False):
             raise ValueError("broker order ID changed")
     elif receipt.get("ref_id") != intent["ref_id"] and not submission_response:
         raise ValueError("unconfirmed submission requires a matching reference")
-    if receipt.get("ref_id") and receipt["ref_id"] != intent["ref_id"]:
+    # Robinhood 按 approval id 下单, 回执 ref_id 与提交值不同 (工具文档明说); 只有本轮直接提交的回执
+    # 或已绑定的同一券商订单 ID 才可接受不同 ref_id, 其余仍须引用一致。
+    if (receipt.get("ref_id") and receipt["ref_id"] != intent["ref_id"]
+            and not (submission_response or intent.get("broker_order_id"))):
         raise ValueError("broker returned a different reference")
     legs = receipt["legs"]
     target = expected["legs"][0]

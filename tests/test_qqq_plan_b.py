@@ -170,7 +170,22 @@ class PlanBTests(unittest.TestCase):
         self.signal()
         self.assertEqual(self.apply([dict(fill, fill_id="gtc-1", side="sell", price=13.02,
                                           reason="take_profit")])["round_trips"], 1)
-        self.assertEqual(self.signal()["buys"], [])
+        # 同一档续买: 已成交的 180 天期限 (即使已止盈平仓) 不重买, 只补其余期限
+        rest = self.signal()
+        self.assertEqual([b["rung"] for b in rest["buys"]], ["dte~90", "dte~365"])
+        self.assertTrue(rest["plan_b"]["continuing"])
+        self.apply([self.buy(1), self.buy(2)])
+        done = self.signal()
+        self.assertEqual(done["buys"], [])
+        self.assertEqual(done["plan_b"]["blocked"], "plan_b_rung_not_new")
+
+    def test_same_rung_continuation_is_same_day_only(self):
+        self.signal()
+        self.apply([self.buy()])
+        self.market(self.today + timedelta(days=1), 98)
+        nxt = self.signal()
+        self.assertEqual(nxt["buys"], [])
+        self.assertEqual(nxt["plan_b"]["blocked"], "plan_b_rung_not_new")
 
     def test_protective_exits_supersede_gtc_targets(self):
         self.signal()
