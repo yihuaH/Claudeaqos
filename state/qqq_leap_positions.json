@@ -802,6 +802,84 @@
       "reason": "plan_b_entry",
       "broker_order_id": "6b1ae007-74c0-457a-ae06-08d1ab90fb2e",
       "processed_quantity": 1
+    },
+    "take_profit:QQQ270226C00689000:1:1:16.84": {
+      "occ": "QQQ270226C00689000",
+      "status": "submitting",
+      "ref_id": "d7b298e3-19da-55a2-9f05-3ffe01c2c360",
+      "payload": {
+        "ref_id": "d7b298e3-19da-55a2-9f05-3ffe01c2c360",
+        "legs": [
+          {
+            "option_id": "4d0b0927-df89-4a8a-849c-a49ec33f2c8b",
+            "position_effect": "close",
+            "side": "sell"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "16.84",
+        "time_in_force": "gtc",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-10",
+          "rolling_high": 695.57,
+          "reset_high": 695.57,
+          "drawdown_pct": 8.002027,
+          "rung": 4,
+          "consumed_rung": 4,
+          "baseline_rung": 3,
+          "blocked": "plan_b_rung_not_new"
+        },
+        "simulation_only": false,
+        "sells": [
+          {
+            "occ": "QQQ270226C00689000"
+          }
+        ]
+      },
+      "reason": "take_profit"
+    },
+    "take_profit:QQQ271217C00775000:1:1:32.37": {
+      "occ": "QQQ271217C00775000",
+      "status": "submitting",
+      "ref_id": "fbca42c3-717a-57ad-9d7a-b7a919998eb1",
+      "payload": {
+        "ref_id": "fbca42c3-717a-57ad-9d7a-b7a919998eb1",
+        "legs": [
+          {
+            "option_id": "6ac23e06-14d5-461f-9092-34fb4761d982",
+            "position_effect": "close",
+            "side": "sell"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "32.37",
+        "time_in_force": "gtc",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-10",
+          "rolling_high": 695.57,
+          "reset_high": 695.57,
+          "drawdown_pct": 8.002027,
+          "rung": 4,
+          "consumed_rung": 4,
+          "baseline_rung": 3,
+          "blocked": "plan_b_rung_not_new"
+        },
+        "simulation_only": false,
+        "sells": [
+          {
+            "occ": "QQQ271217C00775000"
+          }
+        ]
+      },
+      "reason": "take_profit"
     }
   },
   "plan_b_observation": {
