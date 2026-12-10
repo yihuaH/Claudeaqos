@@ -805,7 +805,7 @@
     },
     "take_profit:QQQ270226C00689000:1:1:16.84": {
       "occ": "QQQ270226C00689000",
-      "status": "submitting",
+      "status": "confirmed",
       "ref_id": "d7b298e3-19da-55a2-9f05-3ffe01c2c360",
       "payload": {
         "ref_id": "d7b298e3-19da-55a2-9f05-3ffe01c2c360",
@@ -840,11 +840,13 @@
           }
         ]
       },
-      "reason": "take_profit"
+      "reason": "take_profit",
+      "broker_order_id": "6b1ae032-d6a0-4cea-b6a9-e34a196ac4c1",
+      "processed_quantity": 0
     },
     "take_profit:QQQ271217C00775000:1:1:32.37": {
       "occ": "QQQ271217C00775000",
-      "status": "submitting",
+      "status": "confirmed",
       "ref_id": "fbca42c3-717a-57ad-9d7a-b7a919998eb1",
       "payload": {
         "ref_id": "fbca42c3-717a-57ad-9d7a-b7a919998eb1",
@@ -879,7 +881,9 @@
           }
         ]
       },
-      "reason": "take_profit"
+      "reason": "take_profit",
+      "broker_order_id": "6b1ae032-79af-41b3-8633-ea984039ad64",
+      "processed_quantity": 0
     }
   },
   "plan_b_observation": {

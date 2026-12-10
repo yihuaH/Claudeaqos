@@ -9,6 +9,20 @@
   "sells": [],
   "skips": [
     {
+      "occ": "QQQ270226C00689000",
+      "contracts": 1,
+      "entry_date": "2026-12-10",
+      "entry_fill_price": 12.95,
+      "held_trading_days": 0,
+      "dte": 78,
+      "time_stop_limit_trading_days": 20,
+      "_time_stop_basis": "固定 20 交易日",
+      "take_profit_line": 16.835,
+      "current_bid": 12.93,
+      "reason": "hold",
+      "_why": "bid 12.93 < 止盈线 16.84; 已持 0/20 交易日"
+    },
+    {
       "occ": "QQQ270416C00705000",
       "contracts": 1,
       "entry_date": "2026-12-10",
@@ -18,9 +32,23 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 20.501,
-      "current_bid": 15.6,
+      "current_bid": 15.55,
       "reason": "hold",
-      "_why": "bid 15.60 < 止盈线 20.50; 已持 0/20 交易日"
+      "_why": "bid 15.55 < 止盈线 20.50; 已持 0/20 交易日"
+    },
+    {
+      "occ": "QQQ271217C00775000",
+      "contracts": 1,
+      "entry_date": "2026-12-10",
+      "entry_fill_price": 24.9,
+      "held_trading_days": 0,
+      "dte": 372,
+      "time_stop_limit_trading_days": 20,
+      "_time_stop_basis": "固定 20 交易日",
+      "take_profit_line": 32.37,
+      "current_bid": 23.03,
+      "reason": "hold",
+      "_why": "bid 23.03 < 止盈线 32.37; 已持 0/20 交易日"
     },
     {
       "stage": "entry",
@@ -36,13 +64,22 @@
     "date": "2026-12-10",
     "rolling_high": 695.57,
     "reset_high": 695.57,
-    "drawdown_pct": 8.007821,
+    "drawdown_pct": 8.002027,
     "rung": 4,
     "consumed_rung": 4,
     "baseline_rung": 3,
     "blocked": "plan_b_rung_not_new"
   },
   "gtc_targets": [
+    {
+      "occ": "QQQ270226C00689000",
+      "contracts": 1,
+      "action": "sell_to_close",
+      "order_type": "limit",
+      "time_in_force": "gtc",
+      "session": "regular_hours",
+      "limit_price": 16.84
+    },
     {
       "occ": "QQQ270416C00705000",
       "contracts": 1,
@@ -51,11 +88,20 @@
       "time_in_force": "gtc",
       "session": "regular_hours",
       "limit_price": 20.51
+    },
+    {
+      "occ": "QQQ271217C00775000",
+      "contracts": 1,
+      "action": "sell_to_close",
+      "order_type": "limit",
+      "time_in_force": "gtc",
+      "session": "regular_hours",
+      "limit_price": 32.37
     }
   ],
-  "spot": 639.87,
-  "day_return_pct": -2.114,
-  "sma200": 685.9911,
+  "spot": 639.9103,
+  "day_return_pct": -2.108,
+  "sma200": 685.9913,
   "above_sma200": false,
   "entry_signal": false
 }
