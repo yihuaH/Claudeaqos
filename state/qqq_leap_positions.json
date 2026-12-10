@@ -595,7 +595,7 @@
     },
     "take_profit:QQQ270416C00705000:1:1:20.51": {
       "occ": "QQQ270416C00705000",
-      "status": "submitting",
+      "status": "confirmed",
       "ref_id": "3696696c-a9ec-5028-8cd4-32b5d5c7a648",
       "payload": {
         "ref_id": "3696696c-a9ec-5028-8cd4-32b5d5c7a648",
@@ -630,7 +630,9 @@
           }
         ]
       },
-      "reason": "take_profit"
+      "reason": "take_profit",
+      "broker_order_id": "6b1adee7-4557-4b64-8e3d-7c4296500c9b",
+      "processed_quantity": 0
     }
   },
   "plan_b_observation": {

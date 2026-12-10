@@ -1,6 +1,61 @@
-{"date": "2026-11-27", "track": "qqq_leap", "underlying": "QQQ", "buys": [],
- "sells": [
-  {"occ": "QQQ270219C00690000", "reason": "take_profit", "held_trading_days": 2},
-  {"occ": "QQQ270331C00705000", "reason": "take_profit", "held_trading_days": 2},
-  {"occ": "QQQ271217C00780000", "reason": "user_manual_sell_below_tp_line", "held_trading_days": 2}
-]}
+{
+  "date": "2026-12-10",
+  "track": "qqq_leap",
+  "underlying": "QQQ",
+  "enabled": true,
+  "halted": false,
+  "funding_priority": 1,
+  "buys": [],
+  "sells": [],
+  "skips": [
+    {
+      "occ": "QQQ270416C00705000",
+      "contracts": 1,
+      "entry_date": "2026-12-10",
+      "entry_fill_price": 15.77,
+      "held_trading_days": 0,
+      "dte": 127,
+      "time_stop_limit_trading_days": 20,
+      "_time_stop_basis": "固定 20 交易日",
+      "take_profit_line": 20.501,
+      "current_bid": 15.5,
+      "reason": "hold",
+      "_why": "bid 15.50 < 止盈线 20.50; 已持 0/20 交易日"
+    },
+    {
+      "stage": "entry",
+      "reason": "no_entry_signal",
+      "detail": [
+        "plan_b_rung_not_new"
+      ]
+    }
+  ],
+  "warnings": [],
+  "simulation_only": false,
+  "plan_b": {
+    "date": "2026-12-10",
+    "rolling_high": 695.57,
+    "reset_high": 695.57,
+    "drawdown_pct": 8.004946,
+    "rung": 4,
+    "consumed_rung": 4,
+    "baseline_rung": 3,
+    "blocked": "plan_b_rung_not_new"
+  },
+  "gtc_targets": [
+    {
+      "occ": "QQQ270416C00705000",
+      "contracts": 1,
+      "action": "sell_to_close",
+      "order_type": "limit",
+      "time_in_force": "gtc",
+      "session": "regular_hours",
+      "limit_price": 20.51
+    }
+  ],
+  "spot": 639.89,
+  "day_return_pct": -2.111,
+  "sma200": 685.9912,
+  "above_sma200": false,
+  "entry_signal": false
+}
