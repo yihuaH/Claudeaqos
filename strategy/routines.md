@@ -276,7 +276,8 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 
 | 任务 | cron | 说明 |
 |---|---|---|
-| QQQ 盘中每小时 (6 次, 唯一盘中任务) | `CRON_TZ=America/New_York 2 10-15 * * 1-5` | `trig_01RLnUxzyUsKP1JpMYAbUfyJ` → `session_012UWQbS2MfikxygCAYACTk3` (旧 `trig_01SFBFvgRDs13BsaAsLonnZx` 已停用)。10:02 11:02 12:02 13:02 14:02 15:02 (2026-12-09 同日由 `50 9-14` 改来; 开市时间闸改为首尾各 30 分钟) |
+| QQQ 盘中 :17 / :32 / :47 (2026-12-10 用户「改成15分钟」) | `CRON_TZ=America/New_York 17 10-15 * * 1-5` · `32 …` · `47 …` | `trig_01RrUmA6qGwgghJJcziNvGb9` / `trig_01JzvnKvZMsMpRRZCpxo9Xoq` / `trig_015HkkWHUay63unJMHgQSWdd` → 同一会话 `session_012UWQbS2MfikxygCAYACTk3`, 唤醒词与 :02 任务逐字相同; 15:32/15:47 由开市时间闸挡掉。建时无法附连接器, 由用户在界面补 Robinhood MCP |
+| QQQ 盘中每小时 :02 (原唯一盘中任务) | `CRON_TZ=America/New_York 2 10-15 * * 1-5` | `trig_01RLnUxzyUsKP1JpMYAbUfyJ` → `session_012UWQbS2MfikxygCAYACTk3` (旧 `trig_01SFBFvgRDs13BsaAsLonnZx` 已停用)。10:02 11:02 12:02 13:02 14:02 15:02 (2026-12-09 同日由 `50 9-14` 改来; 开市时间闸改为首尾各 30 分钟) |
 
 🕐 **开市时间闸** (用户「定时任务参考一下开市时间」): cron 不认休市日/半日市, 故 `daily.py --phase intraday`
 自己按 Alpaca 交易日历只在 [开盘+20, 收盘−20] 放行 —— 休市日全部静默; 半日市 (13:00 收盘) 只跑到 11:50。
