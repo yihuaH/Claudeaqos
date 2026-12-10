@@ -30,6 +30,13 @@ def go(rule, stress):
             if q is None:   # 现行: 每档 1 张
                 for t in grp:
                     if t["cost"]<=cash: cash-=t["cost"]; open_.append(dict(t,q=1))
+            elif isinstance(q,tuple) and q[0]=="extra":  # ("extra", 期限, k): 三档各 1 张, 多出的 k 张全加在该期限
+                for t in grp:
+                    if t["cost"]<=cash: cash-=t["cost"]; open_.append(dict(t,q=1))
+                for t in grp:
+                    if t["dte"]==q[1]:
+                        k=min(q[2],int(cash//t["cost"]))
+                        if k>0: cash-=t["cost"]*k; open_.append(dict(t,q=k))
             elif isinstance(q,tuple):  # ("total", N): 本信号共 N 张, 按 180→90→365 轮流加, 买不起的档跳过继续
                 N=q[1]; cnt={id(t):0 for t in grp}; got=0; moved=True
                 while got<N and moved:
@@ -64,6 +71,8 @@ R=[("现行: 每档1张",lambda b,c,g_:None),
    ("每档张数=净值/$5k(≥1)",lambda b,c,g_:max(1,int(b//5000))),
    ("10k起每+5k每档+1张",lambda b,c,g_:1+max(0,int((b-10000)//5000))),
    ("10k起每+5k共+1张(轮流)",lambda b,c,g_:("total",3+max(0,int((b-10000)//5000)))),
+   ("10k起每+5k只加90天",lambda b,c,g_:("extra",90,max(0,int((b-10000)//5000)))),
+   ("10k起每+5k只加180天",lambda b,c,g_:("extra",180,max(0,int((b-10000)//5000)))),
    ("每信号投净值1/4",lambda b,c,g_:b/4),
    ("每信号投净值1/3",lambda b,c,g_:b/3)]
 for st in (False,True):
