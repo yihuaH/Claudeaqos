@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""方案 B 仓位随净值放大 (sizing) 研究 —— 仅研究用, 不产生订单 (红线2)。用户 2026-12-09「怎么让收益越来越大」。
+"""方案 B 仓位随净值放大 (sizing) 研究 —— 仅研究用, 不产生订单 (红线2)。用户 2026-12-09「怎么让收益越来越大」;
+2026-12-10 补「10k起步, 每多5k多买一张」两种读法 (每档+1张 / 每信号共+1张轮流)。
 比较: 现行每档 1 张 / 每档张数 = 账面净值÷$20k / ÷$15k / ÷$10k / ÷$5k (≥1, 每档独立能买几张买几张) / 每信号投账面净值 1/4 或 1/3 (三档轮流加张)。
 本金 $10k、利润留在账户、逐日按模型 bid 盯市; 压力 = 未止盈单出场按 ≤−70%。期末金额受模型偏乐观+复利放大且忽略流动性, 只看回撤与相对次序。
 用法: START=2023-12-08 python3 -I strategy/proposals/qqq-planb-sizing-scale.py <数据目录> <KAPPA, 0=校准>
@@ -29,6 +30,14 @@ def go(rule, stress):
             if q is None:   # 现行: 每档 1 张
                 for t in grp:
                     if t["cost"]<=cash: cash-=t["cost"]; open_.append(dict(t,q=1))
+            elif isinstance(q,tuple):  # ("total", N): 本信号共 N 张, 按 180→90→365 轮流加, 买不起的档跳过继续
+                N=q[1]; cnt={id(t):0 for t in grp}; got=0; moved=True
+                while got<N and moved:
+                    moved=False
+                    for t in grp:
+                        if got<N and t["cost"]<=cash: cnt[id(t)]+=1; cash-=t["cost"]; got+=1; moved=True
+                for t in grp:
+                    if cnt[id(t)]: open_.append(dict(t,q=cnt[id(t)]))
             elif isinstance(q,int):
                 for t in grp:
                     k=min(q,int(cash//t["cost"]))   # 每档独立, 能买几张买几张 (不超过 q)
@@ -53,6 +62,8 @@ R=[("现行: 每档1张",lambda b,c,g_:None),
    ("每档张数=净值/$15k(≥1)",lambda b,c,g_:max(1,int(b//15000))),
    ("每档张数=净值/$10k(≥1)",lambda b,c,g_:max(1,int(b//10000))),
    ("每档张数=净值/$5k(≥1)",lambda b,c,g_:max(1,int(b//5000))),
+   ("10k起每+5k每档+1张",lambda b,c,g_:1+max(0,int((b-10000)//5000))),
+   ("10k起每+5k共+1张(轮流)",lambda b,c,g_:("total",3+max(0,int((b-10000)//5000)))),
    ("每信号投净值1/4",lambda b,c,g_:b/4),
    ("每信号投净值1/3",lambda b,c,g_:b/3)]
 for st in (False,True):
