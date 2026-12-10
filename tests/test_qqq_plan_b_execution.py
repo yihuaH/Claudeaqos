@@ -161,6 +161,26 @@ class PlanBExecutionTests(unittest.TestCase):
         self.assertEqual(gtc["legs"][0]["position_effect"], "close")
         self.assertIsNone(self.claim(role="take_profit"))
 
+    def test_multi_contract_buy_fills_and_gtc_covers_whole_holding(self):
+        self.plan["buys"][0].update(contracts=2, quota=2)
+        with self.assertRaisesRegex(ValueError, "insufficient for the whole order"):
+            self.claim()   # $2,010 + 费用预留 > 现金 $2,000 → 整单拒, 不缩成 1 张
+        self.snapshot["cash"] = "3000"
+        first = self.claim()
+        self.assertEqual(first["broker_order"]["quantity"], "2")
+        report = self.reconcile_cli(first, self.receipt(first["broker_order"], qty=2))
+        self.assertEqual(self.ledger["positions"][OCC]["contracts"], 2)
+        self.snapshot["positions"][OCC] = 2
+        self.plan["gtc_targets"] = report[0]["gtc_targets"]
+        gtc = self.claim(role="take_profit")["broker_order"]
+        self.assertEqual((gtc["quantity"], gtc["price"]), ("2", "13.02"))
+
+    def test_buy_quantity_above_quota_is_refused(self):
+        self.plan["buys"][0].update(contracts=2)
+        self.snapshot["cash"] = "5000"
+        with self.assertRaisesRegex(ValueError, "no valid new Plan B rung"):
+            self.claim()
+
     def test_unknown_submit_and_bad_receipts_require_reconciliation(self):
         intent = self.claim()
         correct = self.receipt(intent["broker_order"])
