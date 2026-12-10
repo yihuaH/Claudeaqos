@@ -34,9 +34,11 @@ for start in ("2016-06-01", "2023-12-10", "2025-12-10"):
     g["yrs"] = (_D.fromisoformat(g["dates"][-1]) - _D.fromisoformat(start)).days / 365.25
     print(f"\n== 起点 {start} ({g['yrs']:.1f} 年) ==")
     print("规则                信号/年 张/年  均值%  中位%  止盈%  亏≥50% | 不限现金$/年 | $10k留账户 年化$  最大回撤$ 回撤%  跳过 | 压力(非止盈≤-70%) 年化$  回撤$")
-    for name, rearm in (("现行(新高才清零)", 0), ("无持仓即可再买", 1), ("上批全部止盈才可再买", 2), ("上批≥1张止盈才可再买", 3),
-                         ("无持仓+高于SMA200", 4), ("无持仓+低于SMA200", 5)):
-        g["REARM"] = rearm; g["_set"](TP=1.30, MAXHOLD=20, MODE="rung", REFWIN=None)
+    for name, rearm, tp in (("现行 TP1.30", 0, 1.30), ("现行 TP1.20", 0, 1.20), ("无持仓即可再买", 1, 1.30),
+                         ("上批全部止盈 TP1.30", 2, 1.30), ("上批全部止盈 TP1.20", 2, 1.20), ("现行 TP1.25", 0, 1.25), ("上批全部止盈 TP1.25", 2, 1.25), ("上批≥1张止盈才可再买", 3, 1.30),
+                         ("无持仓+高于SMA200", 4, 1.30), ("无持仓+低于SMA200", 5, 1.30)):
+        if os.environ.get("ONLY") and str(rearm) + str(tp) not in os.environ["ONLY"].split(","): continue
+        g["REARM"] = rearm; g["_set"](TP=tp, MAXHOLD=20, MODE="rung", REFWIN=None)
         sigs = g["run"]([180, 90, 365], .30); ts = g["_trades"](sigs); y = g["yrs"]
         p = sorted(t["pnl"] * 100 for t in ts)
         a = g["_port"](sigs, 10000, True); s = g["_port"](sigs, 10000, True, True)
