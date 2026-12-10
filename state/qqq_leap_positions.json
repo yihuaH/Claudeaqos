@@ -718,6 +718,55 @@
       "reason": "plan_b_entry",
       "broker_order_id": "6b1adfd0-9a48-46c0-b8f8-0f9f4b507a3e",
       "processed_quantity": 1
+    },
+    "buy:695.57:4:dte~365": {
+      "occ": "QQQ271217C00775000",
+      "status": "submitting",
+      "ref_id": "2aeac8cc-8fff-5236-b44d-4d1ee1893c47",
+      "payload": {
+        "ref_id": "2aeac8cc-8fff-5236-b44d-4d1ee1893c47",
+        "legs": [
+          {
+            "option_id": "6ac23e06-14d5-461f-9092-34fb4761d982",
+            "position_effect": "open",
+            "side": "buy"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "24.91",
+        "time_in_force": "gfd",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-10",
+          "rolling_high": 695.57,
+          "reset_high": 695.57,
+          "drawdown_pct": 8.017741,
+          "rung": 4,
+          "consumed_rung": 4,
+          "baseline_rung": 3,
+          "continuing": true,
+          "open_tenors": [
+            "dte~365"
+          ]
+        },
+        "simulation_only": false,
+        "buys": [
+          {
+            "occ": "QQQ271217C00775000",
+            "rung": "dte~365",
+            "limit_price": 24.91,
+            "delta": 0.297,
+            "dte": 372,
+            "spread_pct": 7.843,
+            "entry_spot": 639.801,
+            "entry_day_return_pct": -2.125
+          }
+        ]
+      },
+      "reason": "plan_b_entry"
     }
   },
   "plan_b_observation": {
