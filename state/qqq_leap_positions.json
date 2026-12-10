@@ -25,6 +25,29 @@
           "fill_price": 15.77
         }
       ]
+    },
+    "QQQ270226C00689000": {
+      "underlying": "QQQ",
+      "strike": 689.0,
+      "expiry": "2027-02-26",
+      "contracts": 1,
+      "entry_date": "2026-12-10",
+      "entry_fill_price": 12.95,
+      "entry_cost_usd": 1295.0,
+      "entry_delta": 0.3014,
+      "entry_dte": 78,
+      "entry_spread_pct": 1.0,
+      "entry_spot": 639.6,
+      "entry_day_return_pct": -2.155,
+      "take_profit_line": 16.835,
+      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
+      "_lots": [
+        {
+          "date": "2026-12-10",
+          "contracts": 1,
+          "fill_price": 12.95
+        }
+      ]
     }
   },
   "trades": [
@@ -316,6 +339,16 @@
       "bucket": "qqq_leap",
       "reason": "plan_b_entry",
       "fill_id": "9c74b479-af52-489d-a773-3a9fafa2b572"
+    },
+    {
+      "date": "2026-12-10",
+      "symbol": "QQQ270226C00689000",
+      "side": "buy",
+      "qty": 1,
+      "price": 12.95,
+      "bucket": "qqq_leap",
+      "reason": "plan_b_entry",
+      "fill_id": "4b5581b5-82aa-4b93-9b81-47abb44ea474"
     }
   ],
   "round_trips": [
@@ -636,7 +669,7 @@
     },
     "buy:695.57:4:dte~90": {
       "occ": "QQQ270226C00689000",
-      "status": "submitting",
+      "status": "filled",
       "ref_id": "f7734517-3aa7-5d9d-9985-b7393e365e44",
       "payload": {
         "ref_id": "f7734517-3aa7-5d9d-9985-b7393e365e44",
@@ -682,7 +715,9 @@
           }
         ]
       },
-      "reason": "plan_b_entry"
+      "reason": "plan_b_entry",
+      "broker_order_id": "6b1adfd0-9a48-46c0-b8f8-0f9f4b507a3e",
+      "processed_quantity": 1
     }
   },
   "plan_b_observation": {
@@ -697,7 +732,11 @@
     "rung": 4,
     "date": "2026-12-10",
     "filled_occs": [
-      "QQQ270416C00705000"
+      "QQQ270416C00705000",
+      "QQQ270226C00689000"
+    ],
+    "filled_tenors": [
+      "dte~90"
     ]
   },
   "plan_b_fills": {
@@ -707,6 +746,13 @@
       "side": "buy",
       "qty": 1,
       "price": 15.77
+    },
+    "4b5581b5-82aa-4b93-9b81-47abb44ea474": {
+      "date": "2026-12-10",
+      "symbol": "QQQ270226C00689000",
+      "side": "buy",
+      "qty": 1,
+      "price": 12.95
     }
   }
 }
