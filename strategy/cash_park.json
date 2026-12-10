@@ -24,5 +24,6 @@
     "优先级: 期权永远优先; SGOV 不参与任何买入判断, 只是存钱的地方 (funding_priority=last)。",
     "enabled=false → 本轨道只读 (红线4): 不停放也不变现, daily.py 也不再把 SGOV 市值计入方案 B 可用资金; 届时若仍持有 SGOV, 由用户决定是否手动卖出。"
   ],
-  "_park_window_note": "2026-12-10 盘中检查改为每 15 分钟 (:02/:17/:32/:47) 后由 60 改为 15: 只有当日最后一个检查窗口 (15:17; 半日市 12:17) 停放, 否则 14:32 就会先停放、之后的信号要多一次卖 SGOV。"
+  "_park_window_note": "2026-12-10: 检查频率随距离切换。距下一档 > check_frequency.far_pct (每小时模式, 最后窗口 15:02) → 用 park_when_minutes_to_gate_close_lt_hourly=60; 否则 (15 分钟模式, 最后窗口 15:17) → 用 park_when_minutes_to_gate_close_lt=15, 避免接近触发线时 14:32 先停放、之后信号又要卖 SGOV。",
+  "park_when_minutes_to_gate_close_lt_hourly": 60
 }

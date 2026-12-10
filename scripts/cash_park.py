@@ -124,7 +124,8 @@ def cmd_plan(a):
     if a.open_option_buys:
         out["reasons"].append(f"券商有 {a.open_option_buys} 张未成交期权买单 → 不停放 (钱可能被占)")
         return _emit(a, out)
-    lim = float(cfg["park_when_minutes_to_gate_close_lt"])
+    lim = float(a.park_threshold_min if a.park_threshold_min is not None
+                else cfg["park_when_minutes_to_gate_close_lt"])
     if a.minutes_to_gate_close is None or a.minutes_to_gate_close >= lim:
         out["reasons"].append(f"距开市时间闸上限 {a.minutes_to_gate_close} 分钟, 不是当日最后窗口 "
                               f"(< {lim:g}) → 不停放")
@@ -211,6 +212,8 @@ def main():
                            help="方案 B 本窗口需要补链但还没跑 signal")
             s.add_argument("--open-option-buys", type=int, default=0,
                            help="券商未成交的期权买单张数")
+            s.add_argument("--park-threshold-min", type=float,
+                           help="覆盖停放门槛 (分钟); daily.py 在每小时模式下传 60")
             s.add_argument("--minutes-to-gate-close", type=float,
                            help="距盘中开市时间闸上限的分钟数")
         if name == "apply":

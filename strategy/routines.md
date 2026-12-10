@@ -289,10 +289,10 @@ get_session 返回 not found, list_triggers 为空), 故不是「停用旧的」
 ⚠️ 工具名: 仓库其他文档/`session.py` 清单里写的 `mcp__cash_printer__<工具>`, 在新会话里一律对应
 `mcp__Robinhood_MCP__<同名工具>` (同一 Robinhood agent MCP, 只是连接器名不同)。
 
-### 盘中每小时唤醒词 (`trig_01RLnUxzyUsKP1JpMYAbUfyJ` 现行正文; 2026-12-09 加 SGOV 4b 段)
+### 盘中唤醒词 (:02/:17/:32/:47 四个任务同一正文; 2026-12-09 加 SGOV 4b 段, 2026-12-10 加 4c 频率开关)
 
 ```
-Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务; 2026-12-09 用户批准, 自动下单) + SGOV 闲置现金停放 (2026-12-09 用户「用SGOV吧」)。
+Claudeaqos · QQQ 方案 B 盘中窗口 (:02 每小时常开; :17/:32/:47 三个任务按距下一档的距离开关, 最密每 15 分钟; 2026-12-09/10 用户批准, 自动下单) + SGOV 闲置现金停放 (2026-12-09 用户「用SGOV吧」)。
 🔇 静默规则 (用户 2026-12-09「如果没有下单就不发消息」): 本轮若没有下单、成交、撤单或异常 → 最终回复**完全不写文字** (不写总结、不写「无事」、不写下次时间)。只有下单/成交/撤单/异常/缺工具时才发报告。
 仓库 > 唤醒词: 规则以 CLAUDE.md 硬性红线 + README「QQQ V2 方案 B」为准。若会话处于 plan mode: 只读核实后 ExitPlanMode 请批准并报告延迟。
 0) cd /home/user/Claudeaqos && git fetch origin Main && git checkout -B Main origin/Main。开市时间以 daily.py 的开市时间闸为准 (Alpaca 交易日历, 开盘后/收盘前各 30 分钟不跑, 自动处理休市日与半日市): plan.json 的 stopped 以「盘中开市时间闸」开头 → 静默结束, 不发报告。
@@ -308,6 +308,7 @@ Claudeaqos · QQQ 方案 B 盘中窗口 (每小时 10:02..15:02 ET, 单一任务
    · cash_park_sells 非空 → **先于任何期权买单**下 SGOV 卖单 (market + regular_hours + 按 quantity, gfd), 确认 filled 后重新 get_portfolio, 以新的实时 min(buying_power, cash) 按梯子顺序逐张判期权买单, 不够的整张跳过不缩量 (绝不借钱)。
    · cash_park_buys 非空 (只在当日最后窗口且方案 B 本轮无开仓时出现) → 先确认 get_option_orders 无未成交期权买单, 再重新取 min(buying_power, cash); dollar_amount ≤ 它才下 (market + regular_hours + dollar_amount, gfd), 否则整单跳过。
    · 成交后 python3 scripts/cash_park.py apply --date <今天> --fills <[{order_id, side, symbol, qty, price, purpose}]> 回写 state/cash_park_positions.json。SGOV 买卖算「下单」, 要报告。
+4c) 检查频率 (用户 2026-12-10「平常一小时一次, 接近了再把其他三个定时任务打开」): 看 plan.json 的 qqq_leap.check_frequency.action —— enable_fast → 用 update_trigger 把 fast_triggers 列出的三个任务设 enabled=true (已启用就不动); disable_fast → 设 enabled=false; keep → 不动。只改 enabled, 不改唤醒词与时间, 绝不动 :02 任务与其他任务。开关本身不算下单, 不单独发报告 (静默规则照旧); 有下单报告时顺带写一行当前频率。update_trigger 失败 → 写 journal 并在下一份报告里说明, 不影响交易。
 5) 有下单/成交/撤单/异常 → 写侧记 journal/<date>-intraday-<HHMM>.md (完成标记写成带 bullet 的 `- status: completed`), 按 CLAUDE.md 报告格式 (════ 分界线开头) 发执行报告并点名旗标项。
 6) commit + push origin Main; 被拒 → push 工作分支并开 PR, 在报告里说明 (push 被拒属异常, 要报告)。公开文件不写账户号与现金余额。
 ```

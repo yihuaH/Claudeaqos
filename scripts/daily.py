@@ -662,6 +662,9 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
           "held_occs": held, "need_chain": win.get("need_chain")}
     if plan_b_live:
         ql["plan_b"] = win.get("plan_b")
+        cf = _check_frequency(cfg, win.get("plan_b") or {}, win.get("price"))
+        if cf:
+            ql["check_frequency"] = cf
 
     if not chain and not (held or win.get("entry_signal")):
         ql["resolved"] = "no_action"
@@ -735,6 +738,21 @@ def phase_qqq_leap(a, R, plan, cfg_name="qqq_leap.json",
     plan[key] = ql
 
 
+def _check_frequency(cfg, pb, spot):
+    """检查频率建议 (用户 2026-12-10): 距下一档触发线近 → 启用 15 分钟任务, 远 → 停用。纯报告字段。"""
+    cf = cfg.get("check_frequency") or {}
+    if not cf or not spot or not pb.get("reset_high"):
+        return None
+    nxt = max(int(pb.get("rung") or 0), int(pb.get("consumed_rung") or 0)) + 1
+    line = float(pb["reset_high"]) * (1 - 0.02 * nxt)
+    dist = (float(spot) - line) / float(spot) * 100
+    action = ("enable_fast" if dist <= float(cf["near_pct"]) else
+              "disable_fast" if dist > float(cf["far_pct"]) else "keep")
+    return {"next_rung": nxt, "next_rung_line": round(line, 2), "distance_pct": round(dist, 3),
+            "action": action, "fast_triggers": cf.get("fast_triggers", []),
+            "near_pct": cf["near_pct"], "far_pct": cf["far_pct"]}
+
+
 def _eff(plan, key, field, real):
     """方案 B 看到的资金 = 实时值 + SGOV 停放市值 × haircut (仅 QQQ 轨道, 仅 cash_park 启用时)。"""
     cp = plan.get("cash_park") or {}
@@ -798,6 +816,11 @@ def phase_cash_park(a, R, plan):
         base += ["--price", str(cp["quote"])]
     if mins is not None:
         base += ["--minutes-to-gate-close", str(mins)]
+    cf = ql.get("check_frequency") or {}
+    if cf.get("distance_pct") is not None and cf["distance_pct"] > float(cf["far_pct"]):
+        # 每小时模式 (最后窗口 15:02) 用 60 分钟门槛; 15 分钟模式沿用 config 的 15 (最后窗口 15:17)
+        base += ["--park-threshold-min", str(cfg.get("park_when_minutes_to_gate_close_lt_hourly", 60))]
+    cp["park_mode"] = "hourly" if "--park-threshold-min" in base else "fast"
     if res == "signaled":
         leap_ctx = (f"{a.workdir}/qqq_leap_last_orders.json" if a.plan_only
                     else f"{REPO}/state/qqq_leap_last_orders.json")
