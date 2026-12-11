@@ -122,6 +122,35 @@ class PlanBTests(unittest.TestCase):
         result = self.signal(pv=25000, cash=2100)
         self.assertEqual([(b["rung"], b["contracts"]) for b in result["buys"]], [("dte~180", 1), ("dte~90", 1)])
 
+    def test_cash_fallback_floats_dte_then_delta_within_band(self):
+        # 用户 2026-12-11「现金不够可以根据天数和delta浮动 买入」: delta≥0.20, 只在本档天数内, 先降天数再降 delta
+        chain = json.loads(self.chain.read_text(encoding="utf-8"))
+        d310 = f"QQQ{self.today + timedelta(days=310):%y%m%d}"
+        d360 = f"QQQ{self.today + timedelta(days=360):%y%m%d}"
+        chain[self.occs[2]]["delta"] = 0.30                                  # 标准选档: 365 天 delta 0.30
+        chain[d310 + "C00650000"] = {"bid": 5, "ask": 5, "delta": 0.31}    # 降天数, delta 基本不变
+        chain[d360 + "C00700000"] = {"bid": 3, "ask": 3, "delta": 0.22}    # 不降天数, 降 delta
+        chain[d360 + "C00750000"] = {"bid": 1, "ask": 1, "delta": 0.19}    # 低于 0.20 下限
+        chain[f"QQQ{self.today + timedelta(days=200):%y%m%d}C00650000"] = {"bid": 2, "ask": 2, "delta": 0.30}  # 档外
+        self.write(self.chain, chain)
+        # 现金够 180 + 90 + $600: 365 标准选档 ($1,005) 买不起 → 换 310 天 delta 0.31 (先降天数)
+        result = self.signal(cash=2010 + 600)
+        self.assertEqual([b["occ"] for b in result["buys"]], self.occs[:2] + [d310 + "C00650000"])
+        fb = result["buys"][2]["cash_fallback"]
+        self.assertEqual(fb["from_occ"], self.occs[2])
+        self.assertIsNone(result["buys"][0]["cash_fallback"])
+        # 只剩 $350 → 降天数也买不起 → 降 delta 到 0.22 (不碰 0.19 与档外 200 天)
+        result = self.signal(cash=2010 + 350)
+        self.assertEqual(result["buys"][2]["occ"], d360 + "C00700000")
+        # 只剩 $150 → 0.20 以上都买不起 → 照旧跳过, 不买 0.19
+        result = self.signal(cash=2010 + 150)
+        self.assertEqual(len(result["buys"]), 2)
+        self.assertTrue(any(s["rung"] == "dte~365" and s["reason"].startswith("insufficient_buying_power")
+                            for s in result["skips"]))
+        # 现金充足 → 标准选档不变
+        result = self.signal(cash=100000)
+        self.assertEqual([b["occ"] for b in result["buys"]], self.occs)
+
     def test_multi_contract_fill_applies_and_caps_quantity(self):
         self.signal(pv=15000)
         fill = dict(self.buy(0), qty=2)

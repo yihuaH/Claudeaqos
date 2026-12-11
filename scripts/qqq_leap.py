@@ -446,6 +446,62 @@ def _pick(chain, cfg, spot, today, rung=None):
             "per_contract_usd": round(float(q["ask"]) * 100.0, 2)}, None, diag
 
 
+
+def _pick_affordable(chain, cfg, today, rung, max_unit_usd, buy_factor, exclude=()):
+    """方案 B 现金不够时的浮动选档 (用户 2026-12-11「现金不够可以根据天数和delta浮动 买入」)。
+
+    只在**标准选档买不起**时调用, 且只换成**更便宜**的合约, 不放大规模 (张数配额不变)。
+    口径 (用户当日三选): ① delta 下限 `delta_floor` (0.20), 上限沿用 delta_band 上沿 (0.35);
+    ② 天数**只在本档 dte_band_calendar 内**浮动 (三个期限仍互不重叠);
+    ③ **先降天数再降 delta**: 按 |delta − 目标| 以 `delta_bucket` (0.01) 分桶, 桶内取天数最接近
+    目标的; 只有这一桶里没有买得起的, 才退到 delta 更远的下一桶。
+    点差闸 / min_bid / 只认 call / 本标的 与 `_pick` 完全相同; 单张限价 (ask×buy_factor×100)
+    必须 ≤ max_unit_usd, 否则不考虑。返回与 `_pick` 同形的 pick, 无则 None。"""
+    cc = cfg["contract"]
+    fb = cc.get("plan_b_cash_fallback") or {}
+    if not fb.get("enabled"):
+        return None
+    floor = float(fb["delta_floor"])
+    hi = float(cc["delta_band"][1])
+    bucket = float(fb.get("delta_bucket", 0.01))
+    tgt = float(cc["delta_target"])
+    lo_d, hi_d = rung["dte_band_calendar"]
+    dte_tgt = int(rung["target_dte_calendar"])
+    max_sp = float(rung.get("max_spread_pct") or cc["max_spread_pct"])
+    cands = []
+    for occ, q in chain.items():
+        if occ in exclude:
+            continue
+        meta = parse_occ(occ)
+        if (not meta or meta["type"] != "C"
+                or meta["underlying"] != cfg.get("underlying", UNDERLYING_DEFAULT)):
+            continue
+        d = dte(meta["expiry"], today)
+        if not (lo_d <= d <= hi_d) or q.get("delta") is None:
+            continue
+        dl = float(q["delta"])
+        if not (floor <= dl <= hi):
+            continue
+        m = _mid(q)
+        if m is None or float(q["bid"]) < float(cc["min_bid"]):
+            continue
+        sp = _spread_pct(q)
+        if sp > max_sp:
+            continue
+        limit_price = round(float(q["ask"]) * buy_factor, 2)
+        if limit_price * 100 > max_unit_usd:
+            continue
+        cands.append((int(round(abs(dl - tgt) / bucket)), abs(d - dte_tgt), sp, occ, meta, q, dl, m))
+    if not cands:
+        return None
+    cands.sort(key=lambda c: c[:4])
+    _b, _dr, sp, occ, meta, q, dl, m = cands[0]
+    return {"occ": occ, "meta": meta, "quote": q, "delta": round(dl, 4), "mid": m,
+            "ask": float(q["ask"]), "bid": float(q["bid"]),
+            "spread_pct": round(sp, 3), "dte": dte(meta["expiry"], today),
+            "per_contract_usd": round(float(q["ask"]) * 100.0, 2)}
+
+
 def cmd_signal(a):
     cfg = _config(a)
     led = load_json(a.ledger) if os.path.exists(a.ledger) else {}
@@ -662,8 +718,9 @@ def cmd_signal(a):
         # --- 防杠杆闸 (红线3 / 红线9③): 本档单笔超 cap → 该档整单跳过**不缩量** ---
         limit_price = round(pick["ask"] * buy_factor, 2)
         if quotas is not None:
-            pending.append(dict(tag=tag, pick=pick, per=per, limit_price=limit_price,
-                                unit=round(limit_price * 100, 2), quota=quotas[tag], got=0))
+            pending.append(dict(tag=tag, rung_cfg=rung, pick=pick, per=per, limit_price=limit_price,
+                                unit=round(limit_price * 100, 2), quota=quotas[tag], got=0,
+                                fallback=None))
             continue
         cost = round(qty * limit_price * 100, 2) if a.plan_b else qty * per
         if cost > avail:
@@ -705,6 +762,20 @@ def cmd_signal(a):
             for c in pending:
                 if c["got"] >= c["quota"]:
                     continue
+                if c["unit"] > avail and c["got"] == 0 and c["fallback"] is None:
+                    # 现金不够买标准选档的第一张 → 在本档内按「先降天数再降 delta」换更便宜的一张
+                    # (用户 2026-12-11)。只在本期限还一张没分到时换, 保证每期限仍是一张订单一个 OCC。
+                    others = {o["pick"]["occ"] for o in pending if o is not c} | taken
+                    alt = _pick_affordable(chain, cfg, today, c["rung_cfg"], avail, buy_factor, others)
+                    if alt is not None:
+                        lp = round(alt["ask"] * buy_factor, 2)
+                        c["fallback"] = {
+                            "from_occ": c["pick"]["occ"], "from_delta": c["pick"]["delta"],
+                            "from_dte": c["pick"]["dte"], "from_unit_usd": c["unit"],
+                            "available_usd": round(avail, 2),
+                            "rule": "现金不够标准选档 → 本档天数内、delta≥floor, 先降天数再降 delta (用户 2026-12-11)"}
+                        c.update(pick=alt, per=alt["per_contract_usd"], limit_price=lp,
+                                 unit=round(lp * 100, 2))
                 if c["unit"] > avail:
                     out["skips"].append({
                         "stage": "entry", "rung": c["tag"], "occ": c["pick"]["occ"], "unit": r + 1,
@@ -736,6 +807,7 @@ def cmd_signal(a):
                 "entry_spot": round(d["price"], 4),
                 "entry_day_return_pct": round(d["day_return_pct"], 3),
                 "quota": c["quota"],
+                "cash_fallback": c["fallback"],
                 "sizing_note": "方案 B 张数随净值放大: 配额见 plan_b_sizing, 按张轮流过资金闸",
                 "cap_remaining_after": round(avail, 2),
             })
