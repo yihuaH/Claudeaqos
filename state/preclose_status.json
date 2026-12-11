@@ -2,7 +2,7 @@
   "date": "2026-12-11",
   "phase": "intraday",
   "status": "completed",
-  "generated_at": "2026-12-11T19:02:48+00:00",
+  "generated_at": "2026-12-11T20:02:40+00:00",
   "intraday_runs": [
     {
       "at": "2026-12-11T15:03:00+00:00",
@@ -34,6 +34,13 @@
     },
     {
       "at": "2026-12-11T19:02:48+00:00",
+      "ok": true,
+      "fatal": null,
+      "anomalies": 0,
+      "leap_resolved": "signaled"
+    },
+    {
+      "at": "2026-12-11T20:02:40+00:00",
       "ok": true,
       "fatal": null,
       "anomalies": 0,
