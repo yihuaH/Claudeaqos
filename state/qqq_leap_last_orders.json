@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-11",
+  "date": "2026-12-14",
   "track": "qqq_leap",
   "underlying": "QQQ",
   "enabled": true,
@@ -13,42 +13,42 @@
       "contracts": 1,
       "entry_date": "2026-12-10",
       "entry_fill_price": 12.95,
-      "held_trading_days": 1,
-      "dte": 77,
+      "held_trading_days": 2,
+      "dte": 74,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 16.835,
-      "current_bid": 12.29,
+      "current_bid": 13.76,
       "reason": "hold",
-      "_why": "bid 12.29 < 止盈线 16.84; 已持 1/20 交易日"
+      "_why": "bid 13.76 < 止盈线 16.84; 已持 2/20 交易日"
     },
     {
       "occ": "QQQ270416C00705000",
       "contracts": 1,
       "entry_date": "2026-12-10",
       "entry_fill_price": 15.77,
-      "held_trading_days": 1,
-      "dte": 126,
+      "held_trading_days": 2,
+      "dte": 123,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 20.501,
-      "current_bid": 15.24,
+      "current_bid": 16.62,
       "reason": "hold",
-      "_why": "bid 15.24 < 止盈线 20.50; 已持 1/20 交易日"
+      "_why": "bid 16.62 < 止盈线 20.50; 已持 2/20 交易日"
     },
     {
       "occ": "QQQ271217C00775000",
       "contracts": 1,
       "entry_date": "2026-12-10",
       "entry_fill_price": 24.9,
-      "held_trading_days": 1,
-      "dte": 371,
+      "held_trading_days": 2,
+      "dte": 368,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 32.37,
-      "current_bid": 23.39,
+      "current_bid": 25.15,
       "reason": "hold",
-      "_why": "bid 23.39 < 止盈线 32.37; 已持 1/20 交易日"
+      "_why": "bid 25.15 < 止盈线 32.37; 已持 2/20 交易日"
     },
     {
       "stage": "entry",
@@ -61,10 +61,10 @@
   "warnings": [],
   "simulation_only": false,
   "plan_b": {
-    "date": "2026-12-11",
-    "rolling_high": 694.5599,
+    "date": "2026-12-14",
+    "rolling_high": 688.75,
     "reset_high": 695.57,
-    "drawdown_pct": 7.917248,
+    "drawdown_pct": 6.793709,
     "rung": 3,
     "consumed_rung": 4,
     "baseline_rung": 3,
@@ -99,9 +99,9 @@
       "limit_price": 32.37
     }
   ],
-  "spot": 640.5,
-  "day_return_pct": 1.249,
-  "sma200": 686.111,
+  "spot": 648.315,
+  "day_return_pct": 1.209,
+  "sma200": 686.3165,
   "above_sma200": false,
   "entry_signal": false
 }
