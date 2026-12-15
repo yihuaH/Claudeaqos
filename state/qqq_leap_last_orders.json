@@ -18,9 +18,9 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 16.835,
-      "current_bid": 8.64,
+      "current_bid": 9.12,
       "reason": "hold",
-      "_why": "bid 8.64 < 止盈线 16.84; 已持 3/20 交易日"
+      "_why": "bid 9.12 < 止盈线 16.84; 已持 3/20 交易日"
     },
     {
       "occ": "QQQ270416C00705000",
@@ -32,9 +32,9 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 20.501,
-      "current_bid": 11.98,
+      "current_bid": 12.24,
       "reason": "hold",
-      "_why": "bid 11.98 < 止盈线 20.50; 已持 3/20 交易日"
+      "_why": "bid 12.24 < 止盈线 20.50; 已持 3/20 交易日"
     },
     {
       "occ": "QQQ271217C00775000",
@@ -46,9 +46,9 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 32.37,
-      "current_bid": 20.93,
+      "current_bid": 21.11,
       "reason": "hold",
-      "_why": "bid 20.93 < 止盈线 32.37; 已持 3/20 交易日"
+      "_why": "bid 21.11 < 止盈线 32.37; 已持 3/20 交易日"
     },
     {
       "stage": "entry",
@@ -64,7 +64,7 @@
     "date": "2026-12-15",
     "rolling_high": 676.49,
     "reset_high": 695.57,
-    "drawdown_pct": 9.39014,
+    "drawdown_pct": 9.060181,
     "rung": 4,
     "consumed_rung": 4,
     "baseline_rung": 3,
@@ -99,9 +99,9 @@
       "limit_price": 32.37
     }
   ],
-  "spot": 630.255,
-  "day_return_pct": -0.245,
-  "sma200": 686.3448,
+  "spot": 632.5501,
+  "day_return_pct": 0.119,
+  "sma200": 686.3563,
   "above_sma200": false,
   "entry_signal": false
 }
