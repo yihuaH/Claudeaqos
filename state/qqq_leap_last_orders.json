@@ -46,9 +46,9 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 32.37,
-      "current_bid": 21.59,
+      "current_bid": 21.66,
       "reason": "hold",
-      "_why": "bid 21.59 < 止盈线 32.37; 已持 3/20 交易日"
+      "_why": "bid 21.66 < 止盈线 32.37; 已持 3/20 交易日"
     },
     {
       "stage": "entry",
@@ -64,7 +64,7 @@
     "date": "2026-12-15",
     "rolling_high": 676.49,
     "reset_high": 695.57,
-    "drawdown_pct": 9.049413,
+    "drawdown_pct": 9.037207,
     "rung": 4,
     "consumed_rung": 4,
     "baseline_rung": 3,
@@ -99,9 +99,9 @@
       "limit_price": 32.37
     }
   ],
-  "spot": 632.625,
-  "day_return_pct": 0.131,
-  "sma200": 686.3566,
+  "spot": 632.7099,
+  "day_return_pct": 0.144,
+  "sma200": 686.357,
   "above_sma200": false,
   "entry_signal": false
 }
