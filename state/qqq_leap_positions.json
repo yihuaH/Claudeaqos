@@ -2,31 +2,7 @@
   "track": "qqq_leap",
   "start_capital": null,
   "halted": false,
-  "positions": {
-    "QQQ271217C00775000": {
-      "underlying": "QQQ",
-      "strike": 775.0,
-      "expiry": "2027-12-17",
-      "contracts": 1,
-      "entry_date": "2026-12-10",
-      "entry_fill_price": 24.9,
-      "entry_cost_usd": 2490.0,
-      "entry_delta": 0.297,
-      "entry_dte": 372,
-      "entry_spread_pct": 7.843,
-      "entry_spot": 639.801,
-      "entry_day_return_pct": -2.125,
-      "take_profit_line": 32.37,
-      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
-      "_lots": [
-        {
-          "date": "2026-12-10",
-          "contracts": 1,
-          "fill_price": 24.9
-        }
-      ]
-    }
-  },
+  "positions": {},
   "trades": [
     {
       "date": "2026-10-22",
@@ -356,6 +332,16 @@
       "bucket": "qqq_leap",
       "reason": "take_profit_gtc",
       "fill_id": "3e29dd2d-5410-46da-bf79-cb73c19fc922"
+    },
+    {
+      "date": "2026-12-17",
+      "symbol": "QQQ271217C00775000",
+      "side": "sell",
+      "qty": 1,
+      "price": 32.37,
+      "bucket": "qqq_leap",
+      "reason": "take_profit_gtc",
+      "fill_id": "f3b2983f-3640-4bb3-afb3-5b25b581e0a5"
     }
   ],
   "round_trips": [
@@ -613,6 +599,21 @@
       "reason": "take_profit_gtc",
       "held_trading_days": null,
       "entry_delta": 0.2994
+    },
+    {
+      "occ": "QQQ271217C00775000",
+      "underlying": "QQQ",
+      "structure": "single",
+      "entry_date": "2026-12-10",
+      "exit_date": "2026-12-17",
+      "entry_premium": 24.9,
+      "exit_premium": 32.37,
+      "contracts": 1,
+      "pnl_pct": 30.0,
+      "pnl_usd": 747.0,
+      "reason": "take_profit_gtc",
+      "held_trading_days": null,
+      "entry_delta": 0.297
     }
   ],
   "skip_log": [],
@@ -946,6 +947,13 @@
       "side": "sell",
       "qty": 1,
       "price": 20.51
+    },
+    "f3b2983f-3640-4bb3-afb3-5b25b581e0a5": {
+      "date": "2026-12-17",
+      "symbol": "QQQ271217C00775000",
+      "side": "sell",
+      "qty": 1,
+      "price": 32.37
     }
   }
 }
