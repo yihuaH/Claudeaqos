@@ -26,29 +26,6 @@
         }
       ]
     },
-    "QQQ270226C00689000": {
-      "underlying": "QQQ",
-      "strike": 689.0,
-      "expiry": "2027-02-26",
-      "contracts": 1,
-      "entry_date": "2026-12-10",
-      "entry_fill_price": 12.95,
-      "entry_cost_usd": 1295.0,
-      "entry_delta": 0.3014,
-      "entry_dte": 78,
-      "entry_spread_pct": 1.0,
-      "entry_spot": 639.6,
-      "entry_day_return_pct": -2.155,
-      "take_profit_line": 16.835,
-      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
-      "_lots": [
-        {
-          "date": "2026-12-10",
-          "contracts": 1,
-          "fill_price": 12.95
-        }
-      ]
-    },
     "QQQ271217C00775000": {
       "underlying": "QQQ",
       "strike": 775.0,
@@ -382,6 +359,16 @@
       "bucket": "qqq_leap",
       "reason": "plan_b_entry",
       "fill_id": "88f71bf4-814e-40b4-9e80-21995d4bf382"
+    },
+    {
+      "date": "2026-12-17",
+      "symbol": "QQQ270226C00689000",
+      "side": "sell",
+      "qty": 1,
+      "price": 16.84,
+      "bucket": "qqq_leap",
+      "reason": "take_profit_gtc",
+      "fill_id": "97b52f50-5f63-4a83-b63f-40ff3aba6a2e"
     }
   ],
   "round_trips": [
@@ -609,6 +596,21 @@
       "reason": "user_manual_sell_below_tp_line",
       "held_trading_days": 2,
       "entry_delta": 0.2969
+    },
+    {
+      "occ": "QQQ270226C00689000",
+      "underlying": "QQQ",
+      "structure": "single",
+      "entry_date": "2026-12-10",
+      "exit_date": "2026-12-17",
+      "entry_premium": 12.95,
+      "exit_premium": 16.84,
+      "contracts": 1,
+      "pnl_pct": 30.04,
+      "pnl_usd": 389.0,
+      "reason": "take_profit_gtc",
+      "held_trading_days": null,
+      "entry_delta": 0.3014
     }
   ],
   "skip_log": [],
@@ -887,11 +889,11 @@
     }
   },
   "plan_b_observation": {
-    "date": "2026-12-16",
+    "date": "2026-12-17",
     "reset_high": 695.57,
     "baseline_rung": 3
   },
-  "updated": "2026-12-10",
+  "updated": "2026-12-17",
   "_note": "QQQ LEAP call 轨道账本 (实盘)。引擎 scripts/qqq_leap.py, 参数 strategy/qqq_leap.json。round_trips/skip_log 是摩擦与战绩数据, 勿删。会话不得手工改仓位数据 (CLAUDE.md)。",
   "plan_b_entry": {
     "reset_high": 695.57,
@@ -928,6 +930,13 @@
       "side": "buy",
       "qty": 1,
       "price": 24.9
+    },
+    "97b52f50-5f63-4a83-b63f-40ff3aba6a2e": {
+      "date": "2026-12-17",
+      "symbol": "QQQ270226C00689000",
+      "side": "sell",
+      "qty": 1,
+      "price": 16.84
     }
   }
 }
