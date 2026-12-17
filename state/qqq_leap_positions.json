@@ -3,29 +3,6 @@
   "start_capital": null,
   "halted": false,
   "positions": {
-    "QQQ270416C00705000": {
-      "underlying": "QQQ",
-      "strike": 705.0,
-      "expiry": "2027-04-16",
-      "contracts": 1,
-      "entry_date": "2026-12-10",
-      "entry_fill_price": 15.77,
-      "entry_cost_usd": 1577.0,
-      "entry_delta": 0.2994,
-      "entry_dte": 127,
-      "entry_spread_pct": 1.727,
-      "entry_spot": 639.8099,
-      "entry_day_return_pct": -2.123,
-      "take_profit_line": 20.501,
-      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
-      "_lots": [
-        {
-          "date": "2026-12-10",
-          "contracts": 1,
-          "fill_price": 15.77
-        }
-      ]
-    },
     "QQQ271217C00775000": {
       "underlying": "QQQ",
       "strike": 775.0,
@@ -369,6 +346,16 @@
       "bucket": "qqq_leap",
       "reason": "take_profit_gtc",
       "fill_id": "97b52f50-5f63-4a83-b63f-40ff3aba6a2e"
+    },
+    {
+      "date": "2026-12-17",
+      "symbol": "QQQ270416C00705000",
+      "side": "sell",
+      "qty": 1,
+      "price": 20.51,
+      "bucket": "qqq_leap",
+      "reason": "take_profit_gtc",
+      "fill_id": "3e29dd2d-5410-46da-bf79-cb73c19fc922"
     }
   ],
   "round_trips": [
@@ -611,6 +598,21 @@
       "reason": "take_profit_gtc",
       "held_trading_days": null,
       "entry_delta": 0.3014
+    },
+    {
+      "occ": "QQQ270416C00705000",
+      "underlying": "QQQ",
+      "structure": "single",
+      "entry_date": "2026-12-10",
+      "exit_date": "2026-12-17",
+      "entry_premium": 15.77,
+      "exit_premium": 20.51,
+      "contracts": 1,
+      "pnl_pct": 30.06,
+      "pnl_usd": 474.0,
+      "reason": "take_profit_gtc",
+      "held_trading_days": null,
+      "entry_delta": 0.2994
     }
   ],
   "skip_log": [],
@@ -937,6 +939,13 @@
       "side": "sell",
       "qty": 1,
       "price": 16.84
+    },
+    "3e29dd2d-5410-46da-bf79-cb73c19fc922": {
+      "date": "2026-12-17",
+      "symbol": "QQQ270416C00705000",
+      "side": "sell",
+      "qty": 1,
+      "price": 20.51
     }
   }
 }
