@@ -122,6 +122,35 @@ class PlanBTests(unittest.TestCase):
         result = self.signal(pv=25000, cash=2100)
         self.assertEqual([(b["rung"], b["contracts"]) for b in result["buys"]], [("dte~180", 1), ("dte~90", 1)])
 
+    def test_cash_fallback_floats_dte_then_delta_within_band(self):
+        # 用户 2026-12-11「现金不够可以根据天数和delta浮动 买入」: delta≥0.20, 只在本档天数内, 先降天数再降 delta
+        chain = json.loads(self.chain.read_text(encoding="utf-8"))
+        d310 = f"QQQ{self.today + timedelta(days=310):%y%m%d}"
+        d360 = f"QQQ{self.today + timedelta(days=360):%y%m%d}"
+        chain[self.occs[2]]["delta"] = 0.30                                  # 标准选档: 365 天 delta 0.30
+        chain[d310 + "C00650000"] = {"bid": 5, "ask": 5, "delta": 0.31}    # 降天数, delta 基本不变
+        chain[d360 + "C00700000"] = {"bid": 3, "ask": 3, "delta": 0.22}    # 不降天数, 降 delta
+        chain[d360 + "C00750000"] = {"bid": 1, "ask": 1, "delta": 0.19}    # 低于 0.20 下限
+        chain[f"QQQ{self.today + timedelta(days=200):%y%m%d}C00650000"] = {"bid": 2, "ask": 2, "delta": 0.30}  # 档外
+        self.write(self.chain, chain)
+        # 现金够 180 + 90 + $600: 365 标准选档 ($1,005) 买不起 → 换 310 天 delta 0.31 (先降天数)
+        result = self.signal(cash=2010 + 600)
+        self.assertEqual([b["occ"] for b in result["buys"]], self.occs[:2] + [d310 + "C00650000"])
+        fb = result["buys"][2]["cash_fallback"]
+        self.assertEqual(fb["from_occ"], self.occs[2])
+        self.assertIsNone(result["buys"][0]["cash_fallback"])
+        # 只剩 $350 → 降天数也买不起 → 降 delta 到 0.22 (不碰 0.19 与档外 200 天)
+        result = self.signal(cash=2010 + 350)
+        self.assertEqual(result["buys"][2]["occ"], d360 + "C00700000")
+        # 只剩 $150 → 0.20 以上都买不起 → 照旧跳过, 不买 0.19
+        result = self.signal(cash=2010 + 150)
+        self.assertEqual(len(result["buys"]), 2)
+        self.assertTrue(any(s["rung"] == "dte~365" and s["reason"].startswith("insufficient_buying_power")
+                            for s in result["skips"]))
+        # 现金充足 → 标准选档不变
+        result = self.signal(cash=100000)
+        self.assertEqual([b["occ"] for b in result["buys"]], self.occs)
+
     def test_multi_contract_fill_applies_and_caps_quantity(self):
         self.signal(pv=15000)
         fill = dict(self.buy(0), qty=2)
@@ -130,6 +159,26 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual(led["positions"][self.occs[0]]["contracts"], 2)
         self.assertEqual(led["plan_b_entry"]["filled_qty"], {self.occs[0]: 2})
         self.apply([dict(self.buy(0), fill_id="extra", qty=1)], ok=False)
+
+    def test_plan_b_picks_tightest_spread_within_bands(self):
+        from datetime import timedelta as td
+        chain = json.loads(self.chain.read_text(encoding="utf-8"))
+        wide = f"QQQ{self.today + td(days=350):%y%m%d}C00650000"     # delta 正中 0.30 但点差 ~8%
+        tight = f"QQQ{self.today + td(days=380):%y%m%d}C00660000"    # delta 0.27, 点差 ~1%
+        near = f"QQQ{self.today + td(days=330):%y%m%d}C00670000"     # 点差与 tight 同一 0.5% 桶, delta 更近
+        for occ in (self.occs[2], self.occs[2][:-8] + "00610000"):
+            chain.pop(occ)
+        chain[wide] = {"bid": 9.2, "ask": 10.0, "delta": 0.30}
+        chain[tight] = {"bid": 9.95, "ask": 10.05, "delta": 0.27}
+        chain[near] = {"bid": 9.97, "ask": 10.05, "delta": 0.29}
+        self.write(self.chain, chain)
+        result = self.signal()
+        picked = {b["rung"]: b["occ"] for b in result["buys"]}
+        self.assertEqual(picked["dte~365"], near)   # 窄点差桶内取 delta 更近的, 不取点差 8% 的正中 delta
+        chain.pop(near)
+        self.write(self.chain, chain)
+        picked = {b["rung"]: b["occ"] for b in self.signal()["buys"]}
+        self.assertEqual(picked["dte~365"], tight)  # 天数 380 不是 365 也可以
 
     def test_first_observation_does_not_backfill_crossed_rungs(self):
         self.ledger.unlink()

@@ -66,6 +66,19 @@
       "base_equity_usd": 10000,
       "step_usd": 5000,
       "_note": "用户 2026-12-10「10k起步，每多5k多买一张」「$15k 时 180 天买 2 张，$20k 时 180 和 90 各两张，$25k 90 180 365 各两张」: 每信号总张数 = 3 + floor((净值−10000)/5000) (最少 3), 按 ladder 顺序 180→90→365 轮流分配; 按张逐轮过资金闸, 买不起的那张跳过。仅方案 B 生效。回测 strategy/proposals/qqq-planb-sizing-scale.py (规则「10k起每+5k共+1张(轮流)」)"
+    },
+    "plan_b_cash_fallback": {
+      "enabled": true,
+      "delta_floor": 0.2,
+      "delta_bucket": 0.01,
+      "dte_scope": "within_rung_band",
+      "priority": "dte_then_delta",
+      "_note": "用户 2026-12-11「现金不够可以根据天数和delta浮动 买入」并当日三选: delta 最低 0.20 / 天数只在本档 dte_band_calendar 内 / 先降天数再降 delta。仅方案 B; 仅当某期限标准选档的第一张买不起时触发, 换成本档内买得起的更便宜合约 (张数配额不变, 不放大); 点差/min_bid 闸照旧。引擎 qqq_leap.py:_pick_affordable。"
+    },
+    "plan_b_pick": {
+      "priority": "spread_first",
+      "spread_bucket_pct": 0.5,
+      "_note": "用户 2026-12-18「在 delta 范围内优先挑点差最小的合约, 365天也不写死, 附近几天都可以」: 方案 B 标准选档在本档天数带 (90→60~110 / 180→120~190 / 365→300~400 日) 与 delta 带 [0.25,0.35] 内, 先选点差最小的 (每 0.5 个百分点为一档, 差距更小视为相同), 同档再比 delta 接近 0.30、标准月度、天数接近目标。现金不够时的浮动选档 (plan_b_cash_fallback) 口径不变。引擎 qqq_leap.py:_pick。"
     }
   },
   "exit": {
