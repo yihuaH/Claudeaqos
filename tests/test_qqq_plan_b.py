@@ -160,6 +160,26 @@ class PlanBTests(unittest.TestCase):
         self.assertEqual(led["plan_b_entry"]["filled_qty"], {self.occs[0]: 2})
         self.apply([dict(self.buy(0), fill_id="extra", qty=1)], ok=False)
 
+    def test_plan_b_picks_tightest_spread_within_bands(self):
+        from datetime import timedelta as td
+        chain = json.loads(self.chain.read_text(encoding="utf-8"))
+        wide = f"QQQ{self.today + td(days=350):%y%m%d}C00650000"     # delta 正中 0.30 但点差 ~8%
+        tight = f"QQQ{self.today + td(days=380):%y%m%d}C00660000"    # delta 0.27, 点差 ~1%
+        near = f"QQQ{self.today + td(days=330):%y%m%d}C00670000"     # 点差与 tight 同一 0.5% 桶, delta 更近
+        for occ in (self.occs[2], self.occs[2][:-8] + "00610000"):
+            chain.pop(occ)
+        chain[wide] = {"bid": 9.2, "ask": 10.0, "delta": 0.30}
+        chain[tight] = {"bid": 9.95, "ask": 10.05, "delta": 0.27}
+        chain[near] = {"bid": 9.97, "ask": 10.05, "delta": 0.29}
+        self.write(self.chain, chain)
+        result = self.signal()
+        picked = {b["rung"]: b["occ"] for b in result["buys"]}
+        self.assertEqual(picked["dte~365"], near)   # 窄点差桶内取 delta 更近的, 不取点差 8% 的正中 delta
+        chain.pop(near)
+        self.write(self.chain, chain)
+        picked = {b["rung"]: b["occ"] for b in self.signal()["buys"]}
+        self.assertEqual(picked["dte~365"], tight)  # 天数 380 不是 365 也可以
+
     def test_first_observation_does_not_backfill_crossed_rungs(self):
         self.ledger.unlink()
         self.market(self.today, 93)

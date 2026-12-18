@@ -55,6 +55,9 @@ def _config(a):
             raise SystemExit(f"方案 B 不认识原期限档: {target}")
         rung["target_dte_calendar"] = {85: 90, 148: 180, 330: 365}[target]
     cfg["exit"]["take_profit_mult"] = 1.30
+    pp = cfg["contract"].get("plan_b_pick") or {}
+    if pp.get("priority") == "spread_first":
+        cfg["contract"]["_spread_first_bucket_pct"] = float(pp.get("spread_bucket_pct", 0.5))
     return cfg
 
 
@@ -428,6 +431,14 @@ def _pick(chain, cfg, spot, today, rung=None):
         diag["pass_spread"] += 1
         monthly_rank = 0 if (cc.get("prefer_standard_monthly")
                              and _is_standard_monthly(meta["expiry"])) else 1
+        sb = cc.get("_spread_first_bucket_pct")
+        if sb:
+            # 方案 B 点差优先 (用户 2026-12-18「在 delta 范围内优先挑点差最小的合约, 365天也不写死,
+            # 附近几天都可以」): 本档天数带 + delta 带内, 先比点差 (按 sb 个百分点分桶, 防追噪声),
+            # 同桶再比 delta 接近目标 → 标准月度 → 天数接近目标 → OCC。
+            cands.append((int(sp // sb), round(abs(dl - tgt), 6), monthly_rank,
+                          abs(d - dte_tgt), sp, occ, meta, q, dl, m))
+            continue
         cands.append((round(abs(dl - tgt), 6), monthly_rank, sp,
                       abs(d - dte_tgt), occ, meta, q, dl, m))
     if not cands:
@@ -438,8 +449,12 @@ def _pick(chain, cfg, spot, today, rung=None):
         if diag["n_call"]:
             return None, "no_contract_in_dte_band", diag
         return None, "chain_empty_or_no_calls", diag
-    cands.sort()
-    _dd, _mo, sp, _dr, occ, meta, q, dl, m = cands[0]
+    if cc.get("_spread_first_bucket_pct"):
+        cands.sort(key=lambda c: c[:6])
+        _sb, _dd, _mo, _dr, sp, occ, meta, q, dl, m = cands[0]
+    else:
+        cands.sort(key=lambda c: c[:5])
+        _dd, _mo, sp, _dr, occ, meta, q, dl, m = cands[0]
     return {"occ": occ, "meta": meta, "quote": q, "delta": round(dl, 4), "mid": m,
             "ask": float(q["ask"]), "bid": float(q["bid"]),
             "spread_pct": round(sp, 3), "dte": dte(meta["expiry"], today),
