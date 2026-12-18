@@ -1,50 +1,15 @@
 {
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "phase": "intraday",
   "status": "completed",
-  "generated_at": "2026-12-17T20:02:53+00:00",
+  "generated_at": "2026-12-18T15:02:57+00:00",
   "intraday_runs": [
     {
-      "at": "2026-12-17T15:02:57+00:00",
+      "at": "2026-12-18T15:02:57+00:00",
       "ok": true,
       "fatal": null,
       "anomalies": 0,
-      "leap_resolved": "signaled"
-    },
-    {
-      "at": "2026-12-17T16:02:49+00:00",
-      "ok": true,
-      "fatal": null,
-      "anomalies": 0,
-      "leap_resolved": "signaled"
-    },
-    {
-      "at": "2026-12-17T17:03:25+00:00",
-      "ok": true,
-      "fatal": null,
-      "anomalies": 0,
-      "leap_resolved": "signaled"
-    },
-    {
-      "at": "2026-12-17T18:02:49+00:00",
-      "ok": true,
-      "fatal": null,
-      "anomalies": 0,
-      "leap_resolved": "signaled"
-    },
-    {
-      "at": "2026-12-17T19:02:41+00:00",
-      "ok": true,
-      "fatal": null,
-      "anomalies": 0,
-      "leap_resolved": "signaled"
-    },
-    {
-      "at": "2026-12-17T20:02:53+00:00",
-      "ok": true,
-      "fatal": null,
-      "anomalies": 0,
-      "leap_resolved": "signaled"
+      "leap_resolved": "no_action"
     }
   ],
   "_note": "由 daily.py --phase intraday 写 (2026-12-09 H7 起替代 15:20 preclose); wrapup 读它判断是否 fail-safe 回退完整主跑"
