@@ -75,8 +75,11 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
                 consumed = rung; continue
             sig += 1
             cands = [c for c in (candidate(i, hm, S, d) for d in LADDER) if c]
-            eqnow = cash + sum(mtm(t, i) for t in open_)
-            N = max(3, 3 + int((eqnow - 10000) // 5000))
+            if unlimited:
+                N = 3          # 不限现金口径: 每信号固定 3 张, 只看每张质量
+            else:
+                eqnow = cash + sum(mtm(t, i) for t in open_)
+                N = max(3, 3 + int((eqnow - 10000) // 5000))
             quota = {d: 0 for d in LADDER}
             for k in range(N): quota[LADDER[k % 3]] += 1
             got = {c["dte"]: 0 for c in cands}
