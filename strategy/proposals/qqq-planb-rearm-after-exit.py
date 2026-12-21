@@ -12,6 +12,13 @@ DTE≤30 兜底 · 检查时点 10:02..15:02 · 时间止损在 10:02):
     当场再买该档 (不必等跌到更深一档); 有持仓时同现行
   E 牛市才按 B 重开 (2026-12-21 用户「你不是有那个看熊市还是牛市的指数吗」): 前一日收盘 > 200 日均线时同 B,
     否则同现行 (熊市里已用档位不重开)
+  F/G/H (2026-12-21 用户「那我牛市吃不满啊」): 想多吃牛市又少挨熊市的三种重开条件 ——
+    F 上一批全部止盈出场才重开 (熊市多是时间止损出场) / G 前一日收盘 > 50 日均线才重开 (比 SMA200 快) /
+    H 同一参考高点下只允许重开 1 次
+  L/M (2026-12-21 用户「假如我们从低点开始算呢可以有什么策略」): 在现行规则之上加「从本轮回撤低点往上算」的买点,
+    只在距参考高点回撤 ≥LOW_MIN_DD (默认 4%) 的回撤里启用 ——
+    L 低点反弹确认: 价格比本轮最低点反弹 ≥REB (默认 3%) 买一批; 之后要再创比上次低点低 2% 的新低才再给一次
+    M 顺势加仓: 从低点起每涨 2% 买一批, 直到回到参考高点 (创新高后全部重置); 新低比锚点再低 2% 则重新起算
 组合层按现行实盘 sizing: 每信号 N = 3 + floor((盯市净值 − $10k) / $5k) 张 (≥3), 180→90→365 轮流,
 资金闸按张逐轮, 买不起的整张跳过; 某档至少成交 1 张才算消耗 (与引擎一致)。出场回款次日可用。
 成本按今日 QQQ 价位折算 (×SPOT/S, 与 qqq-planb-sizing-scale.py 同口径)。
@@ -54,6 +61,8 @@ def mtm(t, j):
 
 def run(mode, stress=False, unlimited=False, c0=10000.0):
     ref = max(highs[:20]); consumed = int(max(0, (ref - closes[19]) * 100 / ref) // 2)
+    rearms = {}
+    lo = None; l_done = False; l_lo = None; anchor = None; up_used = 0   # L/M: 本轮回撤的低点状态
     cash = c0; open_ = []; closed = []; peak = c0; mdd = 0.0; low = c0; skipped_units = 0; sig = 0; sig_zero = 0; eq = c0
     for i in range(20, n):
         day = dates[i]
@@ -62,7 +71,9 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
             p = min(t["pnl"], -.7) if (stress and t["why"] != "take_profit") else t["pnl"]
             cash += t["cost"] * t["q"] * (1 + p); open_.remove(t); closed.append(dict(t, pnl_eff=p))
         newref = max(ref, highs[i - 1]) if i > 20 else ref
-        if newref > ref: ref, consumed = newref, 0
+        if newref > ref:
+            ref, consumed = newref, 0
+            lo = None; l_done = False; l_lo = None; anchor = None; up_used = 0
         if day not in intra or iv(i) is None: continue
         for hm in CK:
             S = px_at(day, hm)
@@ -71,6 +82,13 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
             if day >= START and mode == "D" and not open_ and 1 <= rung <= consumed:
                 consumed = rung - 1      # 空仓时当前所在的已买档位立即再买
             bull = i >= 201 and closes[i - 1] > sum(closes[i - 200:i]) / 200   # 前一日收盘在 200 日均线上方
+            bull50 = i >= 51 and closes[i - 1] > sum(closes[i - 50:i]) / 50
+            last_tp = bool(closed) and all(t["why"] == "take_profit" for t in closed if t["xi"] == max(x["xi"] for x in closed))
+            if day >= START and not open_ and rung < consumed and (
+                    (mode == "F" and last_tp) or (mode == "G" and bull50) or
+                    (mode == "H" and rearms.get(ref, 0) < 1)):
+                if mode == "H": rearms[ref] = rearms.get(ref, 0) + 1
+                consumed = rung
             if day >= START and mode == "E" and bull and not open_ and rung < consumed:
                 consumed = rung          # 牛市 (收盘>SMA200) 才按 B 重开; 熊市同现行
             if day >= START and mode in "BC" and rung < consumed:
@@ -79,9 +97,27 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
                     consumed = rung
                 elif mode == "C":
                     consumed = max(rung, max(held_rungs, default=0))
-            if not (rung and rung > consumed): continue
+            # L/M: 从本轮回撤低点往上算
+            lo = S if lo is None else min(lo, S)
+            deep = (ref - lo) / ref >= LOW_MIN_DD
+            extra = None
+            if mode in "LM" and deep:
+                if mode == "L":
+                    if l_done and lo < l_lo * 0.98: l_done = False
+                    if not l_done and S >= lo * (1 + REB):
+                        extra = "L"
+                else:
+                    if anchor is None or lo < anchor * 0.98: anchor, up_used = lo, 0
+                    step = int(((S / anchor) - 1) * 100 // 2)
+                    if step >= 1 and step > up_used and S < ref:
+                        extra = ("M", step)
+            go = bool(rung and rung > consumed)
+            if not go and not extra: continue
             if day < START:          # 起点之前只推进档位
-                consumed = rung; continue
+                if go: consumed = rung
+                if extra == "L": l_done, l_lo = True, lo
+                elif extra: up_used = extra[1]
+                continue
             sig += 1
             cands = [c for c in (candidate(i, hm, S, d) for d in LADDER) if c]
             if unlimited:
@@ -101,9 +137,12 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
                         skipped_units += 1
             bought = [dict(c, q=got[c["dte"]], rung=rung, ref=ref) for c in cands if got[c["dte"]]]
             if bought:
-                consumed = rung; open_ += bought
+                if go: consumed = rung
+                open_ += bought
             else:
                 sig_zero += 1
+            if extra == "L": l_done, l_lo = True, lo
+            elif extra: up_used = extra[1]
         if not unlimited and day >= START:
             eq = cash + sum(mtm(t, i) for t in open_)
             peak = max(peak, eq); low = min(low, eq); mdd = min(mdd, eq / peak - 1)
@@ -112,7 +151,10 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
     if unlimited: eq = None
     return dict(eq=eq, mdd=mdd, low=low, closed=closed, sig=sig, sig_zero=sig_zero, skipped=skipped_units)
 
-NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开", "D": "D 空仓即重买所在档", "E": "E 牛市才按B重开(SMA200)"}
+NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开", "D": "D 空仓即重买所在档", "E": "E 牛市才按B重开(SMA200)",
+         "F": "F 上批全止盈才重开", "G": "G 收盘>SMA50才重开", "H": "H 每个高点只重开1次",
+         "L": "L 现行+低点反弹3%买", "M": "M 现行+低点起每涨2%买"}
+LOW_MIN_DD = float(os.environ.get("LOW_MIN_DD", "0.04")); REB = float(os.environ.get("REB", "0.03"))
 MODES = os.environ.get("MODES", "ABC")
 print(f"入场 {START} → {dates[-1]} ({yrs:.2f} 年)  KAPPA={g['KAPPA']:.3f}  今日价位 QQQ {SPOT:.2f}")
 print("\n## 每张统计 (不限现金, 每信号按 3 张; 只比较相对差)")
