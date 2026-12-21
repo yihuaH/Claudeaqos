@@ -10,6 +10,8 @@ DTE≤30 兜底 · 检查时点 10:02..15:02 · 时间止损在 10:02):
   C 该档出场后重开: 已出场的档位只要价格已回到它上方就重新开放 (仍有持仓的档位不重开)
   D 空仓即重买所在档 (2026-12-21 用户「假如空仓，买过的档位再买」): 空仓时只要价格处在某个已买过的档位,
     当场再买该档 (不必等跌到更深一档); 有持仓时同现行
+  E 牛市才按 B 重开 (2026-12-21 用户「你不是有那个看熊市还是牛市的指数吗」): 前一日收盘 > 200 日均线时同 B,
+    否则同现行 (熊市里已用档位不重开)
 组合层按现行实盘 sizing: 每信号 N = 3 + floor((盯市净值 − $10k) / $5k) 张 (≥3), 180→90→365 轮流,
 资金闸按张逐轮, 买不起的整张跳过; 某档至少成交 1 张才算消耗 (与引擎一致)。出场回款次日可用。
 成本按今日 QQQ 价位折算 (×SPOT/S, 与 qqq-planb-sizing-scale.py 同口径)。
@@ -68,6 +70,9 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
             rung = max(0, int(((ref - S) * 100 / ref) // 2))
             if day >= START and mode == "D" and not open_ and 1 <= rung <= consumed:
                 consumed = rung - 1      # 空仓时当前所在的已买档位立即再买
+            bull = i >= 201 and closes[i - 1] > sum(closes[i - 200:i]) / 200   # 前一日收盘在 200 日均线上方
+            if day >= START and mode == "E" and bull and not open_ and rung < consumed:
+                consumed = rung          # 牛市 (收盘>SMA200) 才按 B 重开; 熊市同现行
             if day >= START and mode in "BC" and rung < consumed:
                 held_rungs = [t["rung"] for t in open_ if t["ref"] == ref]
                 if mode == "B" and not open_:
@@ -107,7 +112,7 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
     if unlimited: eq = None
     return dict(eq=eq, mdd=mdd, low=low, closed=closed, sig=sig, sig_zero=sig_zero, skipped=skipped_units)
 
-NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开", "D": "D 空仓即重买所在档"}
+NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开", "D": "D 空仓即重买所在档", "E": "E 牛市才按B重开(SMA200)"}
 MODES = os.environ.get("MODES", "ABC")
 print(f"入场 {START} → {dates[-1]} ({yrs:.2f} 年)  KAPPA={g['KAPPA']:.3f}  今日价位 QQQ {SPOT:.2f}")
 print("\n## 每张统计 (不限现金, 每信号按 3 张; 只比较相对差)")
