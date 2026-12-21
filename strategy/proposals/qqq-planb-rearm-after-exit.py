@@ -8,12 +8,14 @@ DTE≤30 兜底 · 检查时点 10:02..15:02 · 时间止损在 10:02):
   A 现行          : 只有新高重置
   B 全部清仓后重开: 账户里已没有本轨道持仓时, 已消耗档位降到「当前所在档」, 之后再跌到更深一档就重新买
   C 该档出场后重开: 已出场的档位只要价格已回到它上方就重新开放 (仍有持仓的档位不重开)
+  D 空仓即重买所在档 (2026-12-21 用户「假如空仓，买过的档位再买」): 空仓时只要价格处在某个已买过的档位,
+    当场再买该档 (不必等跌到更深一档); 有持仓时同现行
 组合层按现行实盘 sizing: 每信号 N = 3 + floor((盯市净值 − $10k) / $5k) 张 (≥3), 180→90→365 轮流,
 资金闸按张逐轮, 买不起的整张跳过; 某档至少成交 1 张才算消耗 (与引擎一致)。出场回款次日可用。
 成本按今日 QQQ 价位折算 (×SPOT/S, 与 qqq-planb-sizing-scale.py 同口径)。
 局限: BS 模型价非成交价, 胜率严重偏乐观, **只看方案之间的相对差**; 未模拟 SGOV 停放利息与浮动选档。
 
-用法: START=2023-12-08 python3 -I strategy/proposals/qqq-planb-rearm-after-exit.py <数据目录> [KAPPA]
+用法: START=2023-12-08 MODES=ABCD python3 -I strategy/proposals/qqq-planb-rearm-after-exit.py <数据目录> [KAPPA]
 数据同 qqq-planb-param-sweep.py (<目录>/qqq_1d.json 与 qqq_5m.json)。
 """
 import pathlib, sys, statistics, collections, os
@@ -64,7 +66,9 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
             S = px_at(day, hm)
             if S is None: continue
             rung = max(0, int(((ref - S) * 100 / ref) // 2))
-            if day >= START and mode != "A" and rung < consumed:
+            if day >= START and mode == "D" and not open_ and 1 <= rung <= consumed:
+                consumed = rung - 1      # 空仓时当前所在的已买档位立即再买
+            if day >= START and mode in "BC" and rung < consumed:
                 held_rungs = [t["rung"] for t in open_ if t["ref"] == ref]
                 if mode == "B" and not open_:
                     consumed = rung
@@ -103,24 +107,25 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
     if unlimited: eq = None
     return dict(eq=eq, mdd=mdd, low=low, closed=closed, sig=sig, sig_zero=sig_zero, skipped=skipped_units)
 
-NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开"}
+NAMES = {"A": "A 现行(只在新高重置)", "B": "B 全部清仓后重开", "C": "C 该档出场后重开", "D": "D 空仓即重买所在档"}
+MODES = os.environ.get("MODES", "ABC")
 print(f"入场 {START} → {dates[-1]} ({yrs:.2f} 年)  KAPPA={g['KAPPA']:.3f}  今日价位 QQQ {SPOT:.2f}")
 print("\n## 每张统计 (不限现金, 每信号按 3 张; 只比较相对差)")
 print("规则                     信号/年  张数  胜率%  均值%  中位%  止盈%  亏≥50%占比  每$1净赚")
-for m in "ABC":
+for m in MODES:
     r = run(m, unlimited=True); ts = [t for t in r["closed"] if t["d"] >= START]
     p = [t["pnl"] * 100 for t in ts]; usd = sum(t["pnl"] * t["cost"] * t["q"] for t in ts); inv = sum(t["cost"] * t["q"] for t in ts)
     print(f"{NAMES[m]:22s} {r['sig']/yrs:7.1f} {sum(t['q'] for t in ts):5d} {sum(x>0 for x in p)/len(p)*100:6.1f} {statistics.mean(p):+6.1f} {statistics.median(p):+6.1f} {sum(t['why']=='take_profit' for t in ts)/len(ts)*100:6.1f} {sum(x<=-50 for x in p)/len(p)*100:9.1f} {usd/inv:+8.3f}")
 print("\n## 组合层: 本金 $10k, 利润留账户, 现行 sizing, 逐日盯市")
 print("规则                     情景   年化%   期末$        最低$    盯市最大回撤%  信号  零成交信号  买不起跳过张数")
 for stress in (False, True):
-    for m in "ABC":
+    for m in MODES:
         r = run(m, stress=stress)
         print(f"{NAMES[m]:22s} {'压力' if stress else '基准'}  {((r['eq']/10000)**(1/yrs)-1)*100:+7.1f} {r['eq']:>12,.0f} {r['low']:>9,.0f} {r['mdd']*100:12.1f} {r['sig']:5d} {r['sig_zero']:9d} {r['skipped']:10d}")
 yrsplit = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0.0]))
-for m in "ABC":
+for m in MODES:
     for t in run(m)["closed"]:
         if t["d"] >= START: a = yrsplit[m][t["d"][:4]]; a[0] += t["q"]; a[1] += t["pnl_eff"] * t["cost"] * t["q"]
 print("\n## 逐年 (组合层基准): 张数 / 已实现$")
-for m in "ABC":
+for m in MODES:
     print(f"{NAMES[m]:22s} " + "  ".join(f"{y}:{c}/{u:+,.0f}" for y, (c, u) in sorted(yrsplit[m].items())))
