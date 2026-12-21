@@ -61,13 +61,16 @@ def mtm(t, j):
 
 def run(mode, stress=False, unlimited=False, c0=10000.0):
     ref = max(highs[:20]); consumed = int(max(0, (ref - closes[19]) * 100 / ref) // 2)
-    rearms = {}
+    rearms = {}; last_tp = False
     lo = None; l_done = False; l_lo = None; anchor = None; up_used = 0   # L/M: 本轮回撤的低点状态
     cash = c0; open_ = []; closed = []; peak = c0; mdd = 0.0; low = c0; skipped_units = 0; sig = 0; sig_zero = 0; eq = c0
     for i in range(20, n):
         day = dates[i]
         # 出场回款: 出场日之后可用 (保守)
-        for t in [x for x in open_ if x["xi"] < i]:
+        gone = [x for x in open_ if x["xi"] < i]
+        if gone:   # F 用: 最近一批出场是否全部止盈 (按同一回款日分组)
+            last_tp = all(x["why"] == "take_profit" for x in gone)
+        for t in gone:
             p = min(t["pnl"], -.7) if (stress and t["why"] != "take_profit") else t["pnl"]
             cash += t["cost"] * t["q"] * (1 + p); open_.remove(t); closed.append(dict(t, pnl_eff=p))
         newref = max(ref, highs[i - 1]) if i > 20 else ref
@@ -83,7 +86,6 @@ def run(mode, stress=False, unlimited=False, c0=10000.0):
                 consumed = rung - 1      # 空仓时当前所在的已买档位立即再买
             bull = i >= 201 and closes[i - 1] > sum(closes[i - 200:i]) / 200   # 前一日收盘在 200 日均线上方
             bull50 = i >= 51 and closes[i - 1] > sum(closes[i - 50:i]) / 50
-            last_tp = bool(closed) and all(t["why"] == "take_profit" for t in closed if t["xi"] == max(x["xi"] for x in closed))
             if day >= START and not open_ and rung < consumed and (
                     (mode == "F" and last_tp) or (mode == "G" and bull50) or
                     (mode == "H" and rearms.get(ref, 0) < 1)):
