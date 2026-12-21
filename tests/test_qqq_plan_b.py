@@ -31,6 +31,7 @@ class PlanBTests(unittest.TestCase):
         chain[self.occs[2][:-8] + "00610000"] = {"bid": 10, "ask": 10, "delta": 0.36}
         self.write(self.chain, chain)
         self.market(self.today, 98)
+        self.config = None
         self.write(self.ledger, {"plan_b_observation": {
             "date": self.today.isoformat(), "reset_high": 100, "baseline_rung": 0,
         }})
@@ -51,7 +52,15 @@ class PlanBTests(unittest.TestCase):
         self.write(self.bars, {"data": {"results": [{"symbol": "QQQ", "bars": bars}]}})
         self.write(self.quotes, {"QQQ": spot})
 
+    def use_config(self, **contract):
+        cfg = json.loads((REPO / "strategy/qqq_leap.json").read_text(encoding="utf-8"))
+        cfg["contract"].update(contract)
+        self.config = self.root / "config.json"
+        self.write(self.config, cfg)
+
     def run_cli(self, script, *args, ok=True):
+        if script == "qqq_leap" and self.config is not None:
+            args = (*args, "--config", self.config)
         result = subprocess.run(
             [sys.executable, "-X", "utf8", "-B", f"scripts/{script}.py", *map(str, args)],
             cwd=REPO, encoding="utf-8", capture_output=True,
@@ -315,6 +324,94 @@ class PlanBTests(unittest.TestCase):
         ))
         self.assertFalse(result["simulation_only"])
         self.assertEqual(result["gtc_targets"][0]["limit_price"], 13.02)
+
+
+    def sell(self, index=0, fid=None, price=13.02):
+        return {"fill_id": fid or f"tp-{index}", "side": "sell", "qty": 1, "price": price,
+                "symbol": self.occs[index], "reason": "take_profit"}
+
+    def test_rearm_reopens_used_rungs_once_when_flat(self):
+        # 用户 2026-12-21「加入 H 加反弹」: 空仓后已用档位只重开一次, 新基准 = 重开时所在档
+        self.use_config(plan_b_rebound={"enabled": False})
+        self.market(self.today, 93)
+        self.assertEqual(self.signal()["plan_b"]["rung"], 3)
+        self.apply([self.buy(0), self.buy(1), self.buy(2)])
+        self.apply([self.sell(0), self.sell(1), self.sell(2)])
+        day = self.today + timedelta(days=1)
+        self.market(day, 99)
+        seen = self.observe()["plan_b"]
+        self.assertTrue(seen["rearmed_now"])
+        self.assertEqual((seen["rearm_epoch"], seen["consumed_rung"]), (1, 0))
+        self.assertEqual(json.loads(self.ledger.read_text(encoding="utf-8"))["plan_b_observation"]["rearm_epoch"], 1)
+        self.market(day, 98)
+        result = self.signal()
+        self.assertEqual(result["plan_b"]["signal_key"], "1E+2:e1:1")
+        self.assertEqual(len(result["buys"]), 3)
+        self.apply([dict(self.buy(0), fill_id="e1-0")])
+        led = json.loads(self.ledger.read_text(encoding="utf-8"))
+        self.assertEqual((led["plan_b_entry"]["epoch"], led["plan_b_entry"]["rung"]), (1, 1))
+        self.apply([self.sell(0, fid="e1-tp")])
+        day = self.today + timedelta(days=1)
+        self.market(day, 99)
+        self.assertNotIn("rearmed_now", self.observe()["plan_b"])     # 只重开一次
+        self.market(day, 98)
+        self.assertEqual(self.signal()["plan_b"]["blocked"], "plan_b_rung_not_new")
+        self.market(day, 96)                                             # 更深的新档照买
+        self.assertEqual(len(self.signal()["buys"]), 3)
+
+    def test_rearm_needs_flat_ledger(self):
+        self.use_config(plan_b_rebound={"enabled": False})
+        self.market(self.today, 93)
+        self.signal()
+        self.apply([self.buy(0)])
+        self.market(self.today + timedelta(days=1), 99)
+        self.assertNotIn("rearmed_now", self.observe()["plan_b"])
+        self.market(self.today, 98)
+        self.assertEqual(self.signal()["plan_b"]["blocked"], "plan_b_rung_not_new")
+
+    def baseline(self, rung):
+        self.write(self.ledger, {"plan_b_observation": {
+            "date": self.today.isoformat(), "reset_high": 100, "baseline_rung": rung}})
+
+    def test_rebound_buys_once_per_low_and_rearms_after_lower_low(self):
+        self.use_config(plan_b_rearm={"enabled": False})
+        self.baseline(2)
+        self.market(self.today, 95)
+        self.assertEqual(self.observe()["plan_b"]["episode_low"], 95)   # 回撤 5% ≥ 4%, 低点 95
+        self.market(self.today, 97.8)                                     # < 95×1.03 = 97.85
+        self.assertEqual(self.signal()["plan_b"]["blocked"], "plan_b_rung_not_new")
+        self.market(self.today, 97.9)
+        result = self.signal()
+        self.assertEqual((result["plan_b"]["kind"], result["plan_b"]["signal_key"]), ("rebound", "1E+2:L95"))
+        self.assertEqual(len(result["buys"]), 3)
+        self.apply([self.buy(0)])
+        rest = self.signal()                                              # 同日补其余期限
+        self.assertTrue(rest["plan_b"]["continuing"])
+        self.assertEqual([b["rung"] for b in rest["buys"]], ["dte~90", "dte~365"])
+        day = self.today + timedelta(days=1)
+        self.market(day, 100.8)                                           # 比低点涨 6% 以上也不追加
+        self.assertEqual(self.signal()["plan_b"]["blocked"], "plan_b_rung_not_new")
+        self.market(day, 92.9)                                            # 比 95 低 2% 以上的新低 → 先出档位信号
+        low = self.signal()
+        self.assertEqual((low["plan_b"]["kind"], low["plan_b"]["rung"]), ("rung", 3))
+        self.apply([dict(self.buy(1), fill_id="r3")])
+        self.observe()
+        self.market(day, 95.7)                                            # 92.9×1.03 = 95.687
+        again = self.signal()
+        self.assertEqual((again["plan_b"]["kind"], again["plan_b"]["rebound_low"]), ("rebound", 92.9))
+
+    def test_rebound_already_happened_at_go_live_only_sets_baseline(self):
+        self.baseline(2)
+        bars = json.loads(self.bars.read_text(encoding="utf-8"))
+        for bar in bars["data"]["results"][0]["bars"][-4:-1]:
+            bar.update(close_price=94, high=97)
+        self.write(self.bars, bars)
+        self.write(self.quotes, {"QQQ": 98})
+        result = self.observe()["plan_b"]
+        self.assertTrue(result["rebound_initial_baseline"])
+        self.assertEqual(result["blocked"], "plan_b_rung_not_new")
+        self.assertEqual(json.loads(self.ledger.read_text(encoding="utf-8"))["plan_b_observation"]["rebound_used_low"], 94)
+        self.assertEqual(self.signal()["buys"], [])
 
 
 if __name__ == "__main__":

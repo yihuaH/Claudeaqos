@@ -213,13 +213,16 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
     if role == "buy":
         entry = plan["plan_b"]
         continuing = entry.get("continuing") is True and order["rung"] in (entry.get("open_tenors") or [])
+        # 反弹买点 (用户 2026-12-21「加入 H 加反弹」) 不看档位; 档位信号仍须是新档
+        fresh_signal = entry.get("kind") == "rebound" or entry["rung"] > entry["consumed_rung"]
         if (not plan.get("entry_signal") or entry.get("blocked") or entry["date"] != day
-                or (entry["rung"] <= entry["consumed_rung"] and not continuing)
+                or (not fresh_signal and not continuing)
                 or qty > int(order.get("quota", 1))
                 or order["rung"] not in TENORS or order["action"] != "buy_to_open"
                 or order["time_in_force"] != "gfd"):
             raise ValueError("no valid new Plan B rung for this buy")
-        key = f"buy:{number(entry['reset_high']).normalize()}:{entry['rung']}:{order['rung']}"
+        signal = entry.get("signal_key") or f"{number(entry['reset_high']).normalize()}:{entry['rung']}"
+        key = f"buy:{signal}:{order['rung']}"
         if key in intents:
             return None
         if any(i["status"] == "submitting" for i in intents.values()):

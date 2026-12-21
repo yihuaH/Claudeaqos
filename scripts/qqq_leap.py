@@ -61,14 +61,39 @@ def _config(a):
     return cfg
 
 
-def _plan_b_entry(a, led, price):
-    """从已保存的参考高点计算回撤，已初始化或成交的档位不补发。"""
+def _plan_b_key(value):
+    return str(Decimal(str(float(value))).normalize())
+
+
+def _plan_b_flat(led):
+    """方案 B 空仓: 账本无持仓且没有未了结的买单意图 (已提交未成交的买单也算在手)。
+    卖出意图不看: 仓位清零后, 由 apply 直接回写的 GTC 止盈意图可能仍停在 confirmed (未走 reconcile)。"""
+    if led.get("positions"):
+        return False
+    return not any(k.startswith("buy:") and i.get("status") not in _DEAD_INTENT | {"filled"}
+                   for k, i in (led.get("plan_b_order_intents") or {}).items())
+
+
+def _plan_b_entry(a, led, price, cfg=None):
+    """从已保存的参考高点计算回撤，已初始化或成交的档位不补发。
+
+    2026-12-21 用户「加入 H 加反弹」(回测 strategy/proposals/qqq-planb-rearm-after-exit.py 的 Q):
+      · H 重开: 同一参考高点下, 空仓且价格回到已用档位上方时, 已用档位**只重开一次**
+        (`epoch` 0→1, 新基准 = 重开那一刻所在档); 之后只买比它更深的新档。
+      · 反弹: 本轮回撤低点距参考高点 ≥ min_drawdown_pct 后, 价格比低点反弹 ≥ rebound_pct 买一批;
+        用过后要再创比上次低点低 new_low_pct 的新低才再给一次。上线时若反弹已经发生, 只建基准不买。
+    """
+    cfg = cfg or _config(a)
+    cc = cfg["contract"]
+    rearm_cfg = cc.get("plan_b_rearm") or {}
+    reb_cfg = cc.get("plan_b_rebound") or {}
     prior = led.get("plan_b_entry") or {}
     observed = led.get("plan_b_observation") or {}
+    rebound = led.get("plan_b_rebound") or {}
     last_date = max(prior.get("date", ""), observed.get("date", ""))
     if last_date > a.date:
         return {"blocked": "plan_b_observation_after_requested_date"}
-    highs = {}
+    highs, closes = {}, {}
     for path in a.historicals:
         for row in load_json(path)["data"]["results"]:
             if row["symbol"] != "QQQ":
@@ -77,6 +102,7 @@ def _plan_b_entry(a, led, price):
                 day = bar["begins_at"][:10]
                 if day < a.date and not bar.get("interpolated") and bar.get("session") in (None, "reg"):
                     highs[day] = bar.get("high", bar.get("high_price"))
+                    closes[day] = bar.get("close", bar.get("close_price"))
     days = sorted(highs)
     recent = days[-20:]
     if len(recent) < 20 or any(highs[day] is None for day in recent):
@@ -97,30 +123,87 @@ def _plan_b_entry(a, led, price):
         default=rolling_high,
     )
     reset_high = max(watermark, rolling_high, new_high)
+    rh = float(reset_high)
     drawdown = (reset_high - spot) * 100 / reset_high
     rung = max(0, int(drawdown // 2))
-    baseline = observed.get("baseline_rung", 0) if observed.get("reset_high") == float(reset_high) else 0
-    filled_rung = prior.get("rung", 0) if prior.get("reset_high") == float(reset_high) else 0
+    same_obs = observed.get("reset_high") == rh
+    epoch = int(observed.get("rearm_epoch", 0)) if same_obs else 0
+    if epoch:
+        baseline = int(observed.get("rearm_baseline_rung", 0))
+    else:
+        baseline = observed.get("baseline_rung", 0) if same_obs else 0
+    filled_rung = (prior.get("rung", 0) if prior.get("reset_high") == rh
+                   and int(prior.get("epoch", 0)) == epoch else 0)
     if not watermark:
         baseline = rung
     consumed = max(baseline, filled_rung)
-    out = {"date": a.date, "rolling_high": float(rolling_high), "reset_high": float(reset_high),
+    rearmed = False
+    if (rearm_cfg.get("enabled") and watermark and epoch < int(rearm_cfg.get("max_per_reset_high", 1))
+            and rung < consumed and _plan_b_flat(led)):
+        epoch += 1
+        baseline, filled_rung, consumed, rearmed = rung, 0, rung, True
+    out = {"date": a.date, "rolling_high": float(rolling_high), "reset_high": rh,
            "drawdown_pct": float(round(drawdown, 6)), "rung": rung, "consumed_rung": consumed,
-           "baseline_rung": baseline}
+           "baseline_rung": observed.get("baseline_rung", 0) if same_obs else baseline,
+           "rearm_epoch": epoch, "rearm_baseline_rung": baseline if epoch else None,
+           "kind": "rung", "signal_key": (f"{_plan_b_key(rh)}:e{epoch}:{rung}" if epoch
+                                          else f"{_plan_b_key(rh)}:{rung}")}
+    if rearmed:
+        out["rearmed_now"] = True
     if not watermark:
+        out["baseline_rung"] = rung
         out["blocked"] = "plan_b_initial_baseline"
-    elif not rung or rung <= consumed:
-        # 同一信号续买 (用户 2026-12-10「改吧，把剩下两张补上」): 当日该档已成交至少一张后,
-        # 只要现价仍在同一档 (同一参考高点), 尚未认领/成交的期限可继续买, 已占用的期限不重复。
-        open_tenors = []
-        if (rung and rung == filled_rung and filled_rung > baseline
-                and prior.get("date") == a.date):
-            taken = _plan_b_taken_tenors(led, prior, reset_high, rung)
-            open_tenors = sorted(PLAN_B_TENORS - taken)
+        return out
+    # ---- 反弹买点状态 (本轮低点) ----
+    lo = Decimal(str(observed["low"])) if same_obs and observed.get("low") is not None else None
+    reset_days = [day for day in days if highs[day] == reset_high]
+    if reset_days:
+        later = [Decimal(str(closes[day])) for day in days if day > reset_days[-1] and closes.get(day) is not None]
+        if later:
+            lo = min(later) if lo is None else min(lo, min(later))
+    lo = spot if lo is None else min(lo, spot)
+    out["episode_low"] = float(lo)
+    used = [Decimal(str(x)) for x in (
+        observed.get("rebound_used_low") if same_obs else None,
+        rebound.get("low") if rebound.get("reset_high") == rh else None) if x is not None]
+    used_low = min(used) if used else None
+    reb_on = bool(reb_cfg.get("enabled"))
+    if reb_on:
+        new_low = Decimal(str(reb_cfg.get("new_low_pct", 2))) / 100
+        if used_low is not None and lo < used_low * (1 - new_low):
+            used_low = None
+        deep = (reset_high - lo) * 100 / reset_high >= Decimal(str(reb_cfg.get("min_drawdown_pct", 4)))
+        line = lo * (1 + Decimal(str(reb_cfg.get("rebound_pct", 3))) / 100)
+        ready = deep and spot >= line
+        if ready and used_low is None and same_obs and "low" not in observed:
+            used_low = lo          # 上线时反弹已经发生: 只建基准不买 (与「首次观察只建基准」同一纪律)
+            out["rebound_initial_baseline"] = True
+        out.update(rebound_line=float(line), rebound_used_low=None if used_low is None else float(used_low))
+    else:
+        ready = False
+    if rung and rung > consumed:
+        return out
+    # 同一信号续买 (用户 2026-12-10「改吧，把剩下两张补上」): 当日该档已成交至少一张后,
+    # 只要现价仍在同一档 (同一参考高点), 尚未认领/成交的期限可继续买, 已占用的期限不重复。
+    if (rung and rung == filled_rung and filled_rung > baseline and prior.get("date") == a.date):
+        open_tenors = sorted(PLAN_B_TENORS - _plan_b_taken_tenors(led, prior.get("filled_tenors"),
+                                                                   out["signal_key"]))
         if open_tenors:
             out.update(continuing=True, open_tenors=open_tenors)
-        else:
-            out["blocked"] = "plan_b_rung_not_new"
+            return out
+    if reb_on:
+        rkey = f"{_plan_b_key(rh)}:L{_plan_b_key(lo)}"
+        if ready and used_low is None:
+            out.update(kind="rebound", rebound_low=float(lo), signal_key=rkey)
+            return out
+        if (rebound.get("reset_high") == rh and rebound.get("date") == a.date
+                and Decimal(str(rebound.get("low"))) == lo):
+            open_tenors = sorted(PLAN_B_TENORS - _plan_b_taken_tenors(led, rebound.get("filled_tenors"), rkey))
+            if open_tenors:
+                out.update(kind="rebound", rebound_low=float(lo), signal_key=rkey,
+                           continuing=True, open_tenors=open_tenors)
+                return out
+    out["blocked"] = "plan_b_rung_not_new"
     return out
 
 
@@ -128,10 +211,10 @@ PLAN_B_TENORS = {"dte~90", "dte~180", "dte~365"}
 _DEAD_INTENT = {"cancelled", "rejected", "failed", "voided"}
 
 
-def _plan_b_taken_tenors(led, prior, reset_high, rung):
-    """该档已占用的期限: 账本记录的已成交期限 + 未失败的下单意图 (键与执行器同构)。"""
-    taken = set(prior.get("filled_tenors") or [])
-    prefix = f"buy:{Decimal(str(float(reset_high))).normalize()}:{rung}:"
+def _plan_b_taken_tenors(led, filled_tenors, signal_key):
+    """该信号已占用的期限: 账本记录的已成交期限 + 未失败的下单意图 (键与执行器同构)。"""
+    taken = set(filled_tenors or [])
+    prefix = f"buy:{signal_key}:"
     for key, intent in (led.get("plan_b_order_intents") or {}).items():
         if not key.startswith(prefix):
             continue
@@ -298,9 +381,15 @@ def _window(a):
     u = cfg.get("underlying", UNDERLYING_DEFAULT)
     d = _derive(cfg, a.historicals, a.quotes, u, a.date)
     if a.plan_b:
-        entry = d["plan_b"] = _plan_b_entry(a, led, d["price"])
+        entry = d["plan_b"] = _plan_b_entry(a, led, d["price"], cfg)
         if a.record_plan_b_observation and not led.get("halted") and "reset_high" in entry:
             observed = {k: entry[k] for k in ("date", "reset_high", "baseline_rung")}
+            if entry.get("rearm_epoch"):
+                observed.update(rearm_epoch=entry["rearm_epoch"], rearm_baseline_rung=entry["rearm_baseline_rung"])
+            if "episode_low" in entry:
+                observed["low"] = entry["episode_low"]
+            if entry.get("rebound_used_low") is not None:
+                observed["rebound_used_low"] = entry["rebound_used_low"]
             if observed != led.get("plan_b_observation"):
                 led["plan_b_observation"] = observed
                 _save_ledger(a.ledger, led)
@@ -531,7 +620,7 @@ def cmd_signal(a):
 
     d = _derive(cfg, a.historicals, a.quotes, u, today)
     if a.plan_b:
-        d["plan_b"] = _plan_b_entry(a, led, d["price"])
+        d["plan_b"] = _plan_b_entry(a, led, d["price"], cfg)
         out.update(simulation_only=not a.plan_b_live, plan_b=d["plan_b"], gtc_targets=[])
     out["spot"] = round(d["price"], 4)
     out["day_return_pct"] = round(d["day_return_pct"], 3)
@@ -930,31 +1019,55 @@ def _apply_fills(a):
                 entry = ctx.get("plan_b") or {}
                 if entry.get("date") != today or entry.get("blocked") or qty < 1:
                     raise SystemExit("开仓必须使用当日有效阶梯信号")
-                key = (entry["reset_high"], entry["rung"], today)
-                prior = led.get("plan_b_entry") or {}
-                previous = (prior.get("reset_high", 0), prior.get("rung", 0), prior.get("date", ""))
-                older_rung = key < previous
-                if older_rung or (key[:2] == previous[:2] and key[2] != previous[2]):
-                    intent_key = getattr(a, "reconciled_intent_key", None)
-                    intent = led.get("plan_b_order_intents", {}).get(intent_key, {})
-                    reconciled_same_day = (older_rung and key[2] == previous[2] and intent.get("occ") == occ
-                                           and intent.get("context") == ctx and intent.get("broker_order_id")
-                                           and intent.get("processed_quantity") == qty)
-                    if not reconciled_same_day:
-                        raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
-                completed = prior.get("filled_occs", []) if key == previous else []
-                done_qty = dict((prior.get("filled_qty") or {o: 1 for o in completed})) if key == previous else {}
                 planned = int(ctx_buys[occ].get("contracts", 1))
-                if done_qty.get(occ, 0) + qty > planned or price > ctx_buys[occ]["limit_price"]:
-                    raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
-                done_qty[occ] = done_qty.get(occ, 0) + qty
-                if not older_rung:
-                    tenors = prior.get("filled_tenors", []) if key == previous else []
-                    tenor = (ctx_buys.get(occ) or {}).get("rung")
-                    led["plan_b_entry"] = {"reset_high": key[0], "rung": key[1], "date": today,
-                                           "filled_occs": [*completed, *([] if occ in completed else [occ])],
-                                           "filled_qty": done_qty,
-                                           "filled_tenors": [*tenors, *([tenor] if tenor and tenor not in tenors else [])]}
+                tenor = (ctx_buys.get(occ) or {}).get("rung")
+                if entry.get("kind") == "rebound":
+                    # 反弹买点 (用户 2026-12-21「加入 H 加反弹」): 消耗记在 plan_b_rebound, 不动档位
+                    reb = led.get("plan_b_rebound") or {}
+                    same = (reb.get("reset_high") == entry["reset_high"]
+                            and reb.get("low") == entry["rebound_low"])
+                    if same and reb.get("date") != today:
+                        raise SystemExit("反弹信号已过期 (该低点的反弹买点已用过)，请先对账")
+                    if (not same and reb.get("reset_high") == entry["reset_high"]
+                            and reb.get("low") is not None and entry["rebound_low"] >= reb["low"]):
+                        raise SystemExit("反弹信号不是更低的新低, 已用过，请先对账")
+                    done_qty = dict(reb.get("filled_qty") or {}) if same else {}
+                    if done_qty.get(occ, 0) + qty > planned or price > ctx_buys[occ]["limit_price"]:
+                        raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
+                    done_qty[occ] = done_qty.get(occ, 0) + qty
+                    tenors = reb.get("filled_tenors", []) if same else []
+                    led["plan_b_rebound"] = {
+                        "reset_high": entry["reset_high"], "low": entry["rebound_low"], "date": today,
+                        "filled_qty": done_qty,
+                        "filled_tenors": [*tenors, *([tenor] if tenor and tenor not in tenors else [])]}
+                else:
+                    epoch = int(entry.get("rearm_epoch", 0))
+                    key = (entry["reset_high"], epoch, entry["rung"], today)
+                    prior = led.get("plan_b_entry") or {}
+                    previous = (prior.get("reset_high", 0), int(prior.get("epoch", 0)),
+                                prior.get("rung", 0), prior.get("date", ""))
+                    older_rung = key < previous
+                    if older_rung or (key[:3] == previous[:3] and key[3] != previous[3]):
+                        intent_key = getattr(a, "reconciled_intent_key", None)
+                        intent = led.get("plan_b_order_intents", {}).get(intent_key, {})
+                        reconciled_same_day = (older_rung and key[3] == previous[3] and intent.get("occ") == occ
+                                               and intent.get("context") == ctx and intent.get("broker_order_id")
+                                               and intent.get("processed_quantity") == qty)
+                        if not reconciled_same_day:
+                            raise SystemExit("开仓信号已过期或档位已消耗，请先对账")
+                    completed = prior.get("filled_occs", []) if key == previous else []
+                    done_qty = dict((prior.get("filled_qty") or {o: 1 for o in completed})) if key == previous else {}
+                    if done_qty.get(occ, 0) + qty > planned or price > ctx_buys[occ]["limit_price"]:
+                        raise SystemExit("开仓超出该合约的计划数量或限价，请先对账")
+                    done_qty[occ] = done_qty.get(occ, 0) + qty
+                    if not older_rung:
+                        tenors = prior.get("filled_tenors", []) if key == previous else []
+                        led["plan_b_entry"] = {"reset_high": key[0], "rung": key[2], "date": today,
+                                               "filled_occs": [*completed, *([] if occ in completed else [occ])],
+                                               "filled_qty": done_qty,
+                                               "filled_tenors": [*tenors, *([tenor] if tenor and tenor not in tenors else [])]}
+                        if epoch:
+                            led["plan_b_entry"]["epoch"] = epoch
         trades.append(trade)
         if side == "buy":
             c = ctx_buys.get(occ, {})

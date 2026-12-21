@@ -220,6 +220,21 @@ class PlanBExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no valid new Plan B rung"):
             self.claim()
 
+    def test_rearm_and_rebound_signals_use_their_own_intent_keys(self):
+        # 用户 2026-12-21「加入 H 加反弹」: 重开后的档位与反弹买点不能撞上旧档位的意图键
+        self.ledger["plan_b_order_intents"] = {"buy:695.57:4:dte~90": {"occ": "QQQ270219C00690000",
+                                                                       "status": "filled", "processed_quantity": 1}}
+        self.plan["plan_b"].update(rung=4, consumed_rung=3, rearm_epoch=1, signal_key="695.57:e1:4")
+        first = self.claim()
+        self.assertEqual(first["key"], "buy:695.57:e1:4:dte~90")
+        self.ledger["plan_b_order_intents"][first["key"]]["status"] = "filled"
+        self.plan["plan_b"].update(kind="rebound", rung=1, consumed_rung=4, rebound_low=626.01,
+                                   signal_key="695.57:L626.01")
+        self.assertEqual(self.claim()["key"], "buy:695.57:L626.01:dte~90")
+        self.plan["plan_b"].update(kind="rung")
+        with self.assertRaisesRegex(ValueError, "no valid new Plan B rung"):
+            self.claim()
+
     def test_submission_receipt_may_carry_broker_reference(self):
         intent = self.claim()
         receipt = self.receipt(intent["broker_order"], state="unconfirmed")
