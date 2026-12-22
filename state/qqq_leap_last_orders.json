@@ -7,37 +7,6 @@
   "funding_priority": 1,
   "buys": [
     {
-      "occ": "QQQ270319C00705000",
-      "action": "buy_to_open",
-      "structure": "single",
-      "rung": "dte~90",
-      "contracts": 1,
-      "underlying": "QQQ",
-      "strike": 705.0,
-      "expiry": "2027-03-19",
-      "delta": 0.3402,
-      "dte": 87,
-      "spread_pct": 0.42,
-      "bid": 14.25,
-      "ask": 14.31,
-      "mid": 14.28,
-      "per_contract_usd": 1431.0,
-      "total_cost_usd": 1431.0,
-      "pct_of_portfolio": 9.98,
-      "order_type": "limit",
-      "time_in_force": "gfd",
-      "est_price": 14.31,
-      "limit_price": 14.31,
-      "_limit_note": "limit = ask × 1.0 (单腿; 多腿被 Robinhood API 400 拒)",
-      "take_profit_line": 18.603,
-      "entry_spot": 666.23,
-      "entry_day_return_pct": -1.735,
-      "quota": 1,
-      "cash_fallback": null,
-      "sizing_note": "方案 B 张数随净值放大: 配额见 plan_b_sizing, 按张轮流过资金闸",
-      "cap_remaining_after": 8622.58
-    },
-    {
       "occ": "QQQ271217C00800000",
       "action": "buy_to_open",
       "structure": "single",
@@ -46,31 +15,45 @@
       "underlying": "QQQ",
       "strike": 800.0,
       "expiry": "2027-12-17",
-      "delta": 0.2916,
+      "delta": 0.292,
       "dte": 360,
-      "spread_pct": 2.657,
-      "bid": 22.65,
-      "ask": 23.26,
-      "mid": 22.955,
-      "per_contract_usd": 2326.0,
-      "total_cost_usd": 2326.0,
-      "pct_of_portfolio": 16.22,
+      "spread_pct": 2.739,
+      "bid": 22.69,
+      "ask": 23.32,
+      "mid": 23.005,
+      "per_contract_usd": 2332.0,
+      "total_cost_usd": 2332.0,
+      "pct_of_portfolio": 16.23,
       "order_type": "limit",
       "time_in_force": "gfd",
-      "est_price": 23.26,
-      "limit_price": 23.26,
+      "est_price": 23.32,
+      "limit_price": 23.32,
       "_limit_note": "limit = ask × 1.0 (单腿; 多腿被 Robinhood API 400 拒)",
-      "take_profit_line": 30.238,
-      "entry_spot": 666.23,
-      "entry_day_return_pct": -1.735,
+      "take_profit_line": 30.316,
+      "entry_spot": 666.18,
+      "entry_day_return_pct": -1.742,
       "quota": 1,
       "cash_fallback": null,
       "sizing_note": "方案 B 张数随净值放大: 配额见 plan_b_sizing, 按张轮流过资金闸",
-      "cap_remaining_after": 8622.58
+      "cap_remaining_after": 8616.56
     }
   ],
   "sells": [],
   "skips": [
+    {
+      "occ": "QQQ270319C00705000",
+      "contracts": 1,
+      "entry_date": "2026-12-22",
+      "entry_fill_price": 14.31,
+      "held_trading_days": 0,
+      "dte": 87,
+      "time_stop_limit_trading_days": 20,
+      "_time_stop_basis": "固定 20 交易日",
+      "take_profit_line": 18.603,
+      "current_bid": 14.38,
+      "reason": "hold",
+      "_why": "bid 14.38 < 止盈线 18.60; 已持 0/20 交易日"
+    },
     {
       "occ": "QQQ270617C00735000",
       "contracts": 1,
@@ -81,13 +64,19 @@
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 25.129,
-      "current_bid": 19.2,
+      "current_bid": 19.24,
       "reason": "hold",
-      "_why": "bid 19.20 < 止盈线 25.13; 已持 0/20 交易日"
+      "_why": "bid 19.24 < 止盈线 25.13; 已持 0/20 交易日"
     },
     {
       "stage": "entry",
       "rung": "dte~180",
+      "reason": "plan_b_tenor_already_taken",
+      "_why": "同一档同一参考高点下该期限已认领或已成交, 只补其余期限"
+    },
+    {
+      "stage": "entry",
+      "rung": "dte~90",
       "reason": "plan_b_tenor_already_taken",
       "_why": "同一档同一参考高点下该期限已认领或已成交, 只补其余期限"
     }
@@ -98,7 +87,7 @@
     "date": "2026-12-22",
     "rolling_high": 681.6039,
     "reset_high": 695.57,
-    "drawdown_pct": 4.218123,
+    "drawdown_pct": 4.225312,
     "rung": 2,
     "consumed_rung": 2,
     "baseline_rung": 3,
@@ -111,11 +100,19 @@
     "rebound_used_low": 608.45,
     "continuing": true,
     "open_tenors": [
-      "dte~365",
-      "dte~90"
+      "dte~365"
     ]
   },
   "gtc_targets": [
+    {
+      "occ": "QQQ270319C00705000",
+      "contracts": 1,
+      "action": "sell_to_close",
+      "order_type": "limit",
+      "time_in_force": "gtc",
+      "session": "regular_hours",
+      "limit_price": 18.61
+    },
     {
       "occ": "QQQ270617C00735000",
       "contracts": 1,
@@ -126,21 +123,21 @@
       "limit_price": 25.13
     }
   ],
-  "spot": 666.23,
-  "day_return_pct": -1.735,
-  "sma200": 687.8247,
+  "spot": 666.18,
+  "day_return_pct": -1.742,
+  "sma200": 687.8244,
   "above_sma200": false,
   "entry_signal": true,
   "funding_gate": {
-    "buying_power": 12379.58,
-    "cash": 12379.58,
+    "buying_power": 10948.56,
+    "cash": 10948.56,
     "reserved_usd": 0.0,
-    "available": 12379.58,
+    "available": 10948.56,
     "_note": "cap = min(buying_power, cash) − reserved; **每档单笔**超 cap 则该档整单跳过不缩量, 绝不动用借来的钱; 已出单的档会扣减后续档的 cap",
     "_ladder_order_note": "列表顺序即资金优先级, 由 contract.ladder 声明"
   },
   "plan_b_sizing": {
-    "portfolio_value": 14344.22,
+    "portfolio_value": 14366.54,
     "total_contracts": 3,
     "quotas": {
       "dte~180": 1,
@@ -150,13 +147,6 @@
     "rule": "用户 2026-12-10「10k起步，每多5k多买一张」「$15k 时 180 天买 2 张，$20k 时 180 和 90 各两张，$25k 90 180 365 各两张」: 每信号总张数 = 3 + floor((净值−10000)/5000) (最少 3), 按 ladder 顺序 180→90→365 轮流分配; 按张逐轮过资金闸, 买不起的那张跳过。仅方案 B 生效。回测 strategy/proposals/qqq-planb-sizing-scale.py (规则「10k起每+5k共+1张(轮流)」)"
   },
   "chain_diag": {
-    "dte~90": {
-      "n_call": 584,
-      "in_dte": 200,
-      "in_delta": 23,
-      "has_quote": 23,
-      "pass_spread": 23
-    },
     "dte~365": {
       "n_call": 584,
       "in_dte": 100,
