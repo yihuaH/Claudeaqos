@@ -1166,6 +1166,144 @@
       "reason": "plan_b_entry",
       "broker_order_id": "6b2a92d4-f449-46f9-a114-0881788a62f9",
       "processed_quantity": 1
+    },
+    "take_profit:QQQ270319C00705000:1:1:18.61": {
+      "occ": "QQQ270319C00705000",
+      "status": "submitting",
+      "ref_id": "e5298495-56e9-5d0c-8afe-1897d65de8ac",
+      "payload": {
+        "ref_id": "e5298495-56e9-5d0c-8afe-1897d65de8ac",
+        "legs": [
+          {
+            "option_id": "95c15a31-5b68-4b21-ae7e-89db6ef148f5",
+            "position_effect": "close",
+            "side": "sell"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "18.61",
+        "time_in_force": "gtc",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-22",
+          "rolling_high": 681.6039,
+          "reset_high": 695.57,
+          "drawdown_pct": 4.241126,
+          "rung": 2,
+          "consumed_rung": 2,
+          "baseline_rung": 3,
+          "rearm_epoch": 1,
+          "rearm_baseline_rung": 1,
+          "kind": "rung",
+          "signal_key": "695.57:e1:2",
+          "episode_low": 608.45,
+          "rebound_line": 626.7035,
+          "rebound_used_low": 608.45,
+          "blocked": "plan_b_rung_not_new"
+        },
+        "simulation_only": false,
+        "sells": [
+          {
+            "occ": "QQQ270319C00705000"
+          }
+        ]
+      },
+      "reason": "take_profit"
+    },
+    "take_profit:QQQ270617C00735000:1:1:25.13": {
+      "occ": "QQQ270617C00735000",
+      "status": "submitting",
+      "ref_id": "57e196d5-c9d4-50c5-8099-cb87b05828f6",
+      "payload": {
+        "ref_id": "57e196d5-c9d4-50c5-8099-cb87b05828f6",
+        "legs": [
+          {
+            "option_id": "326cd9db-32aa-4d36-8a7b-bcfa7fbdbc12",
+            "position_effect": "close",
+            "side": "sell"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "25.13",
+        "time_in_force": "gtc",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-22",
+          "rolling_high": 681.6039,
+          "reset_high": 695.57,
+          "drawdown_pct": 4.241126,
+          "rung": 2,
+          "consumed_rung": 2,
+          "baseline_rung": 3,
+          "rearm_epoch": 1,
+          "rearm_baseline_rung": 1,
+          "kind": "rung",
+          "signal_key": "695.57:e1:2",
+          "episode_low": 608.45,
+          "rebound_line": 626.7035,
+          "rebound_used_low": 608.45,
+          "blocked": "plan_b_rung_not_new"
+        },
+        "simulation_only": false,
+        "sells": [
+          {
+            "occ": "QQQ270617C00735000"
+          }
+        ]
+      },
+      "reason": "take_profit"
+    },
+    "take_profit:QQQ271217C00800000:1:1:29.9": {
+      "occ": "QQQ271217C00800000",
+      "status": "submitting",
+      "ref_id": "475f708c-0fad-5858-80ec-72907a78a631",
+      "payload": {
+        "ref_id": "475f708c-0fad-5858-80ec-72907a78a631",
+        "legs": [
+          {
+            "option_id": "c8bb3f7c-63c2-48f4-930e-3d91a0546a0a",
+            "position_effect": "close",
+            "side": "sell"
+          }
+        ],
+        "quantity": "1",
+        "type": "limit",
+        "price": "29.90",
+        "time_in_force": "gtc",
+        "market_hours": "regular_hours"
+      },
+      "context": {
+        "plan_b": {
+          "date": "2026-12-22",
+          "rolling_high": 681.6039,
+          "reset_high": 695.57,
+          "drawdown_pct": 4.241126,
+          "rung": 2,
+          "consumed_rung": 2,
+          "baseline_rung": 3,
+          "rearm_epoch": 1,
+          "rearm_baseline_rung": 1,
+          "kind": "rung",
+          "signal_key": "695.57:e1:2",
+          "episode_low": 608.45,
+          "rebound_line": 626.7035,
+          "rebound_used_low": 608.45,
+          "blocked": "plan_b_rung_not_new"
+        },
+        "simulation_only": false,
+        "sells": [
+          {
+            "occ": "QQQ271217C00800000"
+          }
+        ]
+      },
+      "reason": "take_profit"
     }
   },
   "plan_b_observation": {
