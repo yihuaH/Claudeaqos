@@ -982,7 +982,7 @@
     },
     "buy:695.57:e1:2:dte~90": {
       "occ": "QQQ270319C00705000",
-      "status": "submitting",
+      "status": "confirmed",
       "ref_id": "42eae972-ddee-558b-982b-071da6044342",
       "payload": {
         "ref_id": "42eae972-ddee-558b-982b-071da6044342",
@@ -1037,7 +1037,9 @@
           }
         ]
       },
-      "reason": "plan_b_entry"
+      "reason": "plan_b_entry",
+      "broker_order_id": "6b2a91e2-5d86-4d26-a748-93092afa2cc1",
+      "processed_quantity": 0
     }
   },
   "plan_b_observation": {
