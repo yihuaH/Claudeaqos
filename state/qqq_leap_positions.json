@@ -2,7 +2,31 @@
   "track": "qqq_leap",
   "start_capital": null,
   "halted": false,
-  "positions": {},
+  "positions": {
+    "QQQ270617C00735000": {
+      "underlying": "QQQ",
+      "strike": 735.0,
+      "expiry": "2027-06-17",
+      "contracts": 1,
+      "entry_date": "2026-12-22",
+      "entry_fill_price": 19.33,
+      "entry_cost_usd": 1933.0,
+      "entry_delta": 0.3276,
+      "entry_dte": 177,
+      "entry_spread_pct": 1.088,
+      "entry_spot": 666.49,
+      "entry_day_return_pct": -1.696,
+      "take_profit_line": 25.129,
+      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
+      "_lots": [
+        {
+          "date": "2026-12-22",
+          "contracts": 1,
+          "fill_price": 19.33
+        }
+      ]
+    }
+  },
   "trades": [
     {
       "date": "2026-10-22",
@@ -342,6 +366,16 @@
       "bucket": "qqq_leap",
       "reason": "take_profit_gtc",
       "fill_id": "f3b2983f-3640-4bb3-afb3-5b25b581e0a5"
+    },
+    {
+      "date": "2026-12-22",
+      "symbol": "QQQ270617C00735000",
+      "side": "buy",
+      "qty": 1,
+      "price": 19.33,
+      "bucket": "qqq_leap",
+      "reason": "plan_b_entry",
+      "fill_id": "458912d8-187e-4150-927a-0ae161042832"
     }
   ],
   "round_trips": [
@@ -892,7 +926,7 @@
     },
     "buy:695.57:e1:2:dte~180": {
       "occ": "QQQ270617C00735000",
-      "status": "submitting",
+      "status": "filled",
       "ref_id": "7f983e4e-0350-59bd-a2d8-f653e7146c45",
       "payload": {
         "ref_id": "7f983e4e-0350-59bd-a2d8-f653e7146c45",
@@ -942,7 +976,9 @@
           }
         ]
       },
-      "reason": "plan_b_entry"
+      "reason": "plan_b_entry",
+      "broker_order_id": "6b2a91af-f4d5-4428-8db0-9e7db8eb7174",
+      "processed_quantity": 1
     }
   },
   "plan_b_observation": {
@@ -954,21 +990,22 @@
     "low": 608.45,
     "rebound_used_low": 608.45
   },
-  "updated": "2026-12-17",
+  "updated": "2026-12-22",
   "_note": "QQQ LEAP call 轨道账本 (实盘)。引擎 scripts/qqq_leap.py, 参数 strategy/qqq_leap.json。round_trips/skip_log 是摩擦与战绩数据, 勿删。会话不得手工改仓位数据 (CLAUDE.md)。",
   "plan_b_entry": {
     "reset_high": 695.57,
-    "rung": 4,
-    "date": "2026-12-10",
+    "rung": 2,
+    "date": "2026-12-22",
     "filled_occs": [
-      "QQQ270416C00705000",
-      "QQQ270226C00689000",
-      "QQQ271217C00775000"
+      "QQQ270617C00735000"
     ],
+    "filled_qty": {
+      "QQQ270617C00735000": 1
+    },
     "filled_tenors": [
-      "dte~90",
-      "dte~365"
-    ]
+      "dte~180"
+    ],
+    "epoch": 1
   },
   "plan_b_fills": {
     "9c74b479-af52-489d-a773-3a9fafa2b572": {
@@ -1012,6 +1049,13 @@
       "side": "sell",
       "qty": 1,
       "price": 32.37
+    },
+    "458912d8-187e-4150-927a-0ae161042832": {
+      "date": "2026-12-22",
+      "symbol": "QQQ270617C00735000",
+      "side": "buy",
+      "qty": 1,
+      "price": 19.33
     }
   }
 }
