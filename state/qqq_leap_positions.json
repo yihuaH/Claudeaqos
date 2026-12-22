@@ -48,6 +48,29 @@
           "fill_price": 14.31
         }
       ]
+    },
+    "QQQ271217C00800000": {
+      "underlying": "QQQ",
+      "strike": 800.0,
+      "expiry": "2027-12-17",
+      "contracts": 1,
+      "entry_date": "2026-12-22",
+      "entry_fill_price": 23.0,
+      "entry_cost_usd": 2300.0,
+      "entry_delta": 0.292,
+      "entry_dte": 360,
+      "entry_spread_pct": 2.739,
+      "entry_spot": 666.18,
+      "entry_day_return_pct": -1.742,
+      "take_profit_line": 29.9,
+      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
+      "_lots": [
+        {
+          "date": "2026-12-22",
+          "contracts": 1,
+          "fill_price": 23.0
+        }
+      ]
     }
   },
   "trades": [
@@ -409,6 +432,16 @@
       "bucket": "qqq_leap",
       "reason": "plan_b_entry",
       "fill_id": "e910aad9-5d94-4540-9249-3e1b05535b46"
+    },
+    {
+      "date": "2026-12-22",
+      "symbol": "QQQ271217C00800000",
+      "side": "buy",
+      "qty": 1,
+      "price": 23.0,
+      "bucket": "qqq_leap",
+      "reason": "plan_b_entry",
+      "fill_id": "01f27bac-f47b-4577-8c39-781ff95e048f"
     }
   ],
   "round_trips": [
@@ -1076,7 +1109,7 @@
     },
     "buy:695.57:e1:2:dte~365": {
       "occ": "QQQ271217C00800000",
-      "status": "submitting",
+      "status": "filled",
       "ref_id": "a6a66503-1804-54f6-a775-c8712f1e5282",
       "payload": {
         "ref_id": "a6a66503-1804-54f6-a775-c8712f1e5282",
@@ -1130,7 +1163,9 @@
           }
         ]
       },
-      "reason": "plan_b_entry"
+      "reason": "plan_b_entry",
+      "broker_order_id": "6b2a92d4-f449-46f9-a114-0881788a62f9",
+      "processed_quantity": 1
     }
   },
   "plan_b_observation": {
@@ -1150,15 +1185,18 @@
     "date": "2026-12-22",
     "filled_occs": [
       "QQQ270617C00735000",
-      "QQQ270319C00705000"
+      "QQQ270319C00705000",
+      "QQQ271217C00800000"
     ],
     "filled_qty": {
       "QQQ270617C00735000": 1,
-      "QQQ270319C00705000": 1
+      "QQQ270319C00705000": 1,
+      "QQQ271217C00800000": 1
     },
     "filled_tenors": [
       "dte~180",
-      "dte~90"
+      "dte~90",
+      "dte~365"
     ],
     "epoch": 1
   },
@@ -1218,6 +1256,13 @@
       "side": "buy",
       "qty": 1,
       "price": 14.31
+    },
+    "01f27bac-f47b-4577-8c39-781ff95e048f": {
+      "date": "2026-12-22",
+      "symbol": "QQQ271217C00800000",
+      "side": "buy",
+      "qty": 1,
+      "price": 23.0
     }
   }
 }
