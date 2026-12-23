@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-22",
+  "date": "2026-12-23",
   "track": "qqq_leap",
   "underlying": "QQQ",
   "enabled": true,
@@ -13,42 +13,42 @@
       "contracts": 1,
       "entry_date": "2026-12-22",
       "entry_fill_price": 14.31,
-      "held_trading_days": 0,
-      "dte": 87,
+      "held_trading_days": 1,
+      "dte": 86,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 18.603,
-      "current_bid": 14.68,
+      "current_bid": 16.06,
       "reason": "hold",
-      "_why": "bid 14.68 < 止盈线 18.60; 已持 0/20 交易日"
+      "_why": "bid 16.06 < 止盈线 18.60; 已持 1/20 交易日"
     },
     {
       "occ": "QQQ270617C00735000",
       "contracts": 1,
       "entry_date": "2026-12-22",
       "entry_fill_price": 19.33,
-      "held_trading_days": 0,
-      "dte": 177,
+      "held_trading_days": 1,
+      "dte": 176,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 25.129,
-      "current_bid": 19.48,
+      "current_bid": 20.91,
       "reason": "hold",
-      "_why": "bid 19.48 < 止盈线 25.13; 已持 0/20 交易日"
+      "_why": "bid 20.91 < 止盈线 25.13; 已持 1/20 交易日"
     },
     {
       "occ": "QQQ271217C00800000",
       "contracts": 1,
       "entry_date": "2026-12-22",
       "entry_fill_price": 23.0,
-      "held_trading_days": 0,
-      "dte": 360,
+      "held_trading_days": 1,
+      "dte": 359,
       "time_stop_limit_trading_days": 20,
       "_time_stop_basis": "固定 20 交易日",
       "take_profit_line": 29.9,
-      "current_bid": 22.75,
+      "current_bid": 24.05,
       "reason": "hold",
-      "_why": "bid 22.75 < 止盈线 29.90; 已持 0/20 交易日"
+      "_why": "bid 24.05 < 止盈线 29.90; 已持 1/20 交易日"
     },
     {
       "stage": "entry",
@@ -61,17 +61,17 @@
   "warnings": [],
   "simulation_only": false,
   "plan_b": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "rolling_high": 681.6039,
     "reset_high": 695.57,
-    "drawdown_pct": 4.058542,
-    "rung": 2,
+    "drawdown_pct": 3.1715,
+    "rung": 1,
     "consumed_rung": 2,
     "baseline_rung": 3,
     "rearm_epoch": 1,
     "rearm_baseline_rung": 1,
     "kind": "rung",
-    "signal_key": "695.57:e1:2",
+    "signal_key": "695.57:e1:1",
     "episode_low": 608.45,
     "rebound_line": 626.7035,
     "rebound_used_low": 608.45,
@@ -106,9 +106,9 @@
       "limit_price": 29.9
     }
   ],
-  "spot": 667.34,
-  "day_return_pct": -1.571,
-  "sma200": 687.8302,
+  "spot": 673.51,
+  "day_return_pct": 0.646,
+  "sma200": 688.1681,
   "above_sma200": false,
   "entry_signal": false
 }
