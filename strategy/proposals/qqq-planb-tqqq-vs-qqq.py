@@ -9,7 +9,7 @@ TQQQ 期权定价: IV = 与 QQQ 同一 KAPPA × TQQQ 已实现波动 (上限 0.8
 半点差按 QQQ 同档的 SPREAD_MULT 倍 (默认 2, 另跑 1 作对照)。
 局限: BS 模型价非成交价, 只看两者相对差; TQQQ 的真实 IV 溢价/偏斜、更宽点差与 2016 年前后的小价位都会让实盘更差。
 
-用法: START=2023-12-08 SPREAD_MULT=2 python3 -I strategy/proposals/qqq-planb-tqqq-vs-qqq.py <QQQ数据目录> <TQQQ数据目录>
+用法: START=2023-12-08 SPREAD_MULT=2 DELTA=0.30 python3 -I strategy/proposals/qqq-planb-tqqq-vs-qqq.py <QQQ数据目录> <TQQQ数据目录>
 两个目录都放 qqq_1d.json / qqq_5m.json (TQQQ 目录里文件名照旧, 内容是 TQQQ 的 bars)。
 """
 import pathlib, sys, os, statistics
@@ -32,6 +32,9 @@ srcS = open(HERE / "qqq-planb-param-sweep.py").read().split("SECTIONS = {")[0]
 gT = {"__name__": "m"}; exec(compile(srcS, "sweepT", "exec"), gT)
 gT["_set"](TP=1.30, MAXHOLD=20, MODE="rung", REFWIN=None, LADDER=[180, 90, 365], TGT=.30, BAND=(.25, .35))
 assert gT["dates"] == gQ["dates"], "QQQ 与 TQQQ 交易日不一致"
+DELTA = float(os.environ.get("DELTA", "0.30"))   # 2026-12-24 用户「如果改delta呢」: 两个标的同时改目标 delta (带宽 ±0.05)
+for _g in (gQ, gT):
+    _g["_set"](TGT=DELTA, BAND=(DELTA - .05, DELTA + .05))
 SPOT_T = gT["closes"][-1]
 HALF_T = {k: v * SPREAD_MULT for k, v in gT["HALF"].items()}
 
@@ -75,7 +78,7 @@ def run_with(which, **kw):
     R["candidate"], R["mtm"] = (candT, mtmT) if which == "TQQQ" else (qq_cand, qq_mtm)
     return R["run"]("Q", **kw)
 
-print(f"入场 {R['START']} → {gQ['dates'][-1]} ({yrs:.2f} 年)  KAPPA={KAPPA:.3f}  TQQQ 半点差 = QQQ×{SPREAD_MULT:g}"
+print(f"delta {DELTA:.2f}  入场 {R['START']} → {gQ['dates'][-1]} ({yrs:.2f} 年)  KAPPA={KAPPA:.3f}  TQQQ 半点差 = QQQ×{SPREAD_MULT:g}"
       f"  今日价位 QQQ {gQ['SPOT']:.2f} / TQQQ {SPOT_T:.2f}")
 print("\n## 每张统计 (不限现金, 每信号 3 张)")
 print("标的   张数  胜率%  均值%  中位%  止盈%  亏≥50%占比  每$1净赚  每信号成本$(今日价位)")
