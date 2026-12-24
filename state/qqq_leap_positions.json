@@ -26,29 +26,6 @@
         }
       ]
     },
-    "QQQ270319C00705000": {
-      "underlying": "QQQ",
-      "strike": 705.0,
-      "expiry": "2027-03-19",
-      "contracts": 1,
-      "entry_date": "2026-12-22",
-      "entry_fill_price": 14.31,
-      "entry_cost_usd": 1431.0,
-      "entry_delta": 0.3402,
-      "entry_dte": 87,
-      "entry_spread_pct": 0.42,
-      "entry_spot": 666.23,
-      "entry_day_return_pct": -1.735,
-      "take_profit_line": 18.603,
-      "_tp_note": "止盈线按**实际成交价**重算 (不是 signal 里按 ask 估的那个)",
-      "_lots": [
-        {
-          "date": "2026-12-22",
-          "contracts": 1,
-          "fill_price": 14.31
-        }
-      ]
-    },
     "QQQ271217C00800000": {
       "underlying": "QQQ",
       "strike": 800.0,
@@ -442,6 +419,16 @@
       "bucket": "qqq_leap",
       "reason": "plan_b_entry",
       "fill_id": "01f27bac-f47b-4577-8c39-781ff95e048f"
+    },
+    {
+      "date": "2026-12-24",
+      "symbol": "QQQ270319C00705000",
+      "side": "sell",
+      "qty": 1,
+      "price": 18.61,
+      "bucket": "qqq_leap",
+      "reason": "take_profit",
+      "fill_id": "3bc2f1ec-f38f-48dc-8c99-8f95140a9a05"
     }
   ],
   "round_trips": [
@@ -714,6 +701,21 @@
       "reason": "take_profit_gtc",
       "held_trading_days": null,
       "entry_delta": 0.297
+    },
+    {
+      "occ": "QQQ270319C00705000",
+      "underlying": "QQQ",
+      "structure": "single",
+      "entry_date": "2026-12-22",
+      "exit_date": "2026-12-24",
+      "entry_premium": 14.31,
+      "exit_premium": 18.61,
+      "contracts": 1,
+      "pnl_pct": 30.05,
+      "pnl_usd": 430.0,
+      "reason": "take_profit",
+      "held_trading_days": null,
+      "entry_delta": 0.3402
     }
   ],
   "skip_log": [],
@@ -1169,7 +1171,7 @@
     },
     "take_profit:QQQ270319C00705000:1:1:18.61": {
       "occ": "QQQ270319C00705000",
-      "status": "confirmed",
+      "status": "filled",
       "ref_id": "e5298495-56e9-5d0c-8afe-1897d65de8ac",
       "payload": {
         "ref_id": "e5298495-56e9-5d0c-8afe-1897d65de8ac",
@@ -1213,7 +1215,7 @@
       },
       "reason": "take_profit",
       "broker_order_id": "6b2a9305-43a8-494a-b7c1-57332191992b",
-      "processed_quantity": 0
+      "processed_quantity": 1
     },
     "take_profit:QQQ270617C00735000:1:1:25.13": {
       "occ": "QQQ270617C00735000",
@@ -1321,7 +1323,7 @@
     "low": 608.45,
     "rebound_used_low": 608.45
   },
-  "updated": "2026-12-22",
+  "updated": "2026-12-24",
   "_note": "QQQ LEAP call 轨道账本 (实盘)。引擎 scripts/qqq_leap.py, 参数 strategy/qqq_leap.json。round_trips/skip_log 是摩擦与战绩数据, 勿删。会话不得手工改仓位数据 (CLAUDE.md)。",
   "plan_b_entry": {
     "reset_high": 695.57,
@@ -1407,6 +1409,13 @@
       "side": "buy",
       "qty": 1,
       "price": 23.0
+    },
+    "3bc2f1ec-f38f-48dc-8c99-8f95140a9a05": {
+      "date": "2026-12-24",
+      "symbol": "QQQ270319C00705000",
+      "side": "sell",
+      "qty": 1,
+      "price": 18.61
     }
   }
 }
