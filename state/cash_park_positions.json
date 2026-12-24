@@ -2,8 +2,8 @@
   "_note": "SGOV 闲置现金停放账本 (scripts/cash_park.py apply 回写, 会话不得手工改仓位)。strategy_positions 结构与 state/positions.json 相同, 以便 position_check.py 合并核对。",
   "strategy_positions": {
     "SGOV": {
-      "qty": 86.251712,
-      "cost": 8668.643
+      "qty": 103.562584,
+      "cost": 10406.0729
     }
   },
   "trades": [
@@ -60,6 +60,15 @@
       "qty": 0.362464,
       "price": 100.3686,
       "purpose": "drip_reinvest"
+    },
+    {
+      "order_id": "6b2d504d-e98a-4cb1-b9a3-14ebe57986b2",
+      "date": "2026-12-24",
+      "side": "buy",
+      "symbol": "SGOV",
+      "qty": 17.310872,
+      "price": 100.3664,
+      "purpose": "park_idle_cash"
     }
   ],
   "realized_pnl_usd": -10.8246
