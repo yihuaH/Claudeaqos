@@ -39,7 +39,7 @@ SPOT_T = gT["closes"][-1]
 HALF_T = {k: v * SPREAD_MULT for k, v in gT["HALF"].items()}
 
 def pickT(S, T, r, s):
-    best = None; step = max(0.01, round(S * 0.01, 2)); k = S * 0.7
+    best = None; step = max(0.01, round(S * 0.01, 2)); k = S * 0.2
     while k <= S * 1.6:
         dl = gT["bs_delta"](S, k, T, r, gT["Q"], s)
         if gT["BAND"][0] <= dl <= gT["BAND"][1] and (best is None or abs(dl - gT["TGT"]) < best[1]):
@@ -47,6 +47,16 @@ def pickT(S, T, r, s):
         k += step
     return best and best[0]
 gT["pick"] = pickT   # pick30 也经由全局名用到它
+
+def pickQ(S, T, r, s):
+    """QQQ 行权价网格放宽到 0.3S (深度实值 delta 0.8/0.9 需要; 0.30 档结果不变)"""
+    best = None
+    for k in range(int(S * .3 / 5) * 5, int(S * 1.6 / 5) * 5 + 1, 5):
+        dl = gQ["bs_delta"](S, k, T, r, gQ["Q"], s)
+        if gQ["BAND"][0] <= dl <= gQ["BAND"][1] and (best is None or abs(dl - gQ["TGT"]) < best[1]):
+            best = (k, abs(dl - gQ["TGT"]))
+    return best and best[0]
+gQ["pick"] = R["pick"] = pickQ
 
 _cT = {}
 COST_F = 1.0   # 一「张」TQQQ = COST_F 张真实合约, 使每信号投入美元与 QQQ 相同 (下方自动校准)
