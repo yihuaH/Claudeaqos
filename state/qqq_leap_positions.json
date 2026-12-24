@@ -1315,7 +1315,7 @@
     }
   },
   "plan_b_observation": {
-    "date": "2026-12-23",
+    "date": "2026-12-24",
     "reset_high": 695.57,
     "baseline_rung": 3,
     "rearm_epoch": 1,
