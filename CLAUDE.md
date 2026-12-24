@@ -216,6 +216,7 @@ plan mode 禁一切非只读且 supercedes 其它指令, 定时任务**跑不了
     (`qqq_leap.json contract.plan_b_sizing`; 引擎输出 `plan_b_sizing` 与每单 `quota`)。资金闸**按张逐轮**判
     (第 1 轮各 1 张, 第 2 轮再各 1 张…, 买不起的那张跳过、后面的继续), 各期限合成**一张订单** (`contracts` = 分到的张数);
     执行时实时现金不够整单 → **整单跳过不缩量** (执行器 `current cash is insufficient for the whole order`)。
+    执行器资金闸 = `min(现金 − 在途买单, buying_power)` (2026-12-24 用户「修一下吧」: 原写法把券商已冻结的在途买单又扣一遍, 12-22 第 2 档 365 天单因此被误判买不起约 2 分钟)。
     执行器只接受 `contracts ≤ quota`; 回写按 `plan_b_entry.filled_qty` 逐合约累计, 超计划张数拒写。同 OCC 多张 → 一张 GTC 覆盖全部张数。
     ⚠️ 这是**用户知情选择的 sizing 放大** (不是自学习, 红线8); 回测 `strategy/proposals/qqq-planb-sizing-scale.py`
     「10k起每+5k共+1张(轮流)」: 近 3 年年化约 +164%~+271% vs 现行 +76%~+106%, 盯市最大回撤约 −62%~−67% vs −24%~−40%。

@@ -235,6 +235,19 @@ class PlanBExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no valid new Plan B rung"):
             self.claim()
 
+    def test_working_buy_is_reserved_only_once(self):
+        # 2026-12-22 场景: 90 天单 $1,431 在途, 券商 buying_power 已冻结它; 365 天单 $2,332 应可认领
+        self.plan["buys"][0]["limit_price"] = 23.32
+        self.snapshot.update(cash="3800", unleveraged_buying_power="2368", reserved_buy_premium="1432")
+        self.assertIsNotNone(self.claim())
+        self.ledger = {"positions": {}, "trades": [], "round_trips": []}
+        self.snapshot.update(unleveraged_buying_power="2300")   # 真的不够整张 → 照旧整张拒绝
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            self.claim()
+        self.snapshot.update(cash="2400", unleveraged_buying_power="5000")   # cash 扣掉在途后不够 → 拒绝
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            self.claim()
+
     def test_submission_receipt_may_carry_broker_reference(self):
         intent = self.claim()
         receipt = self.receipt(intent["broker_order"], state="unconfirmed")

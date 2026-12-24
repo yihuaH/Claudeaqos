@@ -231,8 +231,12 @@ def claim(ledger, plan, snapshot, instrument, role, index, account, now):
             raise ValueError("a buy for this contract is already working")
         if snapshot.get("buy_reserve_unknown"):
             raise ValueError("outstanding debit order has no known cash reserve")
-        available = min(number(snapshot["cash"]), number(snapshot["unleveraged_buying_power"]))
-        remaining = available - number(snapshot["reserved_buy_premium"])
+        # 在途买单只扣一次 (用户 2026-12-24「修一下吧」): 券商的 buying_power 已冻结在途买单,
+        # 所以在途金额只从 cash 里扣, 再与 buying_power 取小。原写法是两者取小后再扣一次在途,
+        # 12-22 第 2 档时把 90 天在途单 ($1,431) 扣了两遍, 365 天那张被误判买不起。
+        # 若 cash 本身也已扣过在途单, 本式退化为原写法 (仍偏保守), 不会多花钱也不会借钱。
+        remaining = min(number(snapshot["cash"]) - number(snapshot["reserved_buy_premium"]),
+                        number(snapshot["unleveraged_buying_power"]))
         if qty * price * 100 + number(snapshot["order_fee_reserve"]) > remaining:
             raise ValueError("current cash is insufficient for the whole order")
         if limit_at_tick(price, instrument["min_ticks"]) != price:
